@@ -1,0 +1,43 @@
+name: Android CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, "feat/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Accept Android SDK licenses and install required packages
+        shell: bash
+        run: |
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          # sdkmanager exits after consuming its prompts; with pipefail, the
+          # upstream "yes" can report SIGPIPE even when licenses were accepted.
+          set +o pipefail
+          yes | "${SDKMANAGER}" --licenses
+          set -o pipefail
+          "${SDKMANAGER}" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Unit tests
+        run: gradle testDebugUnitTest
+      - name: Android lint
+        run: gradle lintDebug
+      - name: Build debug APK
+        run: gradle assembleDebug
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: financas-beneficios-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
