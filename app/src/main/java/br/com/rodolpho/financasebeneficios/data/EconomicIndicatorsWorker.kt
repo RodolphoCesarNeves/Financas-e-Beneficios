@@ -21,7 +21,7 @@ class EconomicIndicatorsWorker(
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         try {
-            val selic = fetchLatest("https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados/ultimos/1?formato=json")
+            val selic = fetchLatest("https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados/ultimos/1?formato=json").lastOrNull()\n                ?: error("A série Selic não retornou dados.")
             val ipcaValues = fetchLatest("https://api.bcb.gov.br/dados/serie/bcdata.sgs.433/dados/ultimos/12?formato=json")
             require(ipcaValues.isNotEmpty()) { "A série do IPCA não retornou dados." }
             val ipca12m = ipcaValues.fold(1.0) { acc, item -> acc * (1.0 + item.second / 100.0) } - 1.0
