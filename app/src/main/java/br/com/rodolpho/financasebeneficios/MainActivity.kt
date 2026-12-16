@@ -108,7 +108,11 @@ private fun DashboardScreen(padding: PaddingValues) {
         .getWorkInfosForUniqueWorkLiveData("economic-indicators-daily-refresh")
         .observeAsState()
     val refreshState = refreshWork?.firstOrNull()?.state
-    val indicators = remember(refreshState) {
+    val initialRefreshWork by WorkManager.getInstance(context)
+        .getWorkInfosForUniqueWorkLiveData("economic-indicators-initial-refresh")
+        .observeAsState()
+    val initialRefreshState = initialRefreshWork?.firstOrNull()?.state
+    val indicators = remember(refreshState, initialRefreshState) {
         context.getSharedPreferences("finance_indicators", android.content.Context.MODE_PRIVATE)
     }
     val selic = indicators.getString("selic_value", null)
