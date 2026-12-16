@@ -1,0 +1,30 @@
+package br.com.rodolpho.financasebeneficios.domain
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CardCatalogTest {
+    private val cards = listOf(
+        CreditCard("Cartão Alfa", "Banco A", "VISA", "Infinite", "Sim", "R$ 1.200"),
+        CreditCard("Cartão Beta", "Banco B", "MASTER", "Black", "Não", null),
+        CreditCard("Cartão Gama", "Banco A", "VISA", "Gold", "Não", null)
+    )
+
+    @Test fun searchMatchesNameIssuerAndFee() {
+        assertEquals(1, CardCatalog.filter(cards, query = "alfa").size)
+        assertEquals(2, CardCatalog.filter(cards, query = "Banco A").size)
+        assertEquals(1, CardCatalog.filter(cards, query = "1.200").size)
+    }
+
+    @Test fun filtersCanBeCombined() {
+        val result = CardCatalog.filter(cards, brand = "VISA", issuer = "Banco A")
+        assertEquals(2, result.size)
+        assertTrue(result.all { it.brand == "VISA" && it.issuer == "Banco A" })
+    }
+
+    @Test fun blankQueryReturnsAllAndBrandListIsDistinct() {
+        assertEquals(3, CardCatalog.filter(cards, query = " ").size)
+        assertEquals(listOf("MASTER", "VISA"), CardCatalog.brands(cards))
+    }
+}
