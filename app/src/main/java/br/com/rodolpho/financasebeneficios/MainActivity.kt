@@ -42,6 +42,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.observeAsState
+import androidx.work.WorkManager
 import br.com.rodolpho.financasebeneficios.data.CardCatalogJson
 import br.com.rodolpho.financasebeneficios.data.EconomicIndicatorsWorker
 import br.com.rodolpho.financasebeneficios.domain.CardCatalog
@@ -102,7 +104,11 @@ private fun FinanceBenefitsApp() {
 @Composable
 private fun DashboardScreen(padding: PaddingValues) {
     val context = LocalContext.current
-    val indicators = remember {
+    val refreshWork by WorkManager.getInstance(context)
+        .getWorkInfosForUniqueWorkLiveData("economic-indicators-daily-refresh")
+        .observeAsState()
+    val refreshState = refreshWork?.firstOrNull()?.state
+    val indicators = remember(refreshState) {
         context.getSharedPreferences("finance_indicators", android.content.Context.MODE_PRIVATE)
     }
     val selic = indicators.getString("selic_value", null)
