@@ -42,7 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
-import androidx.lifecycle.compose.observeAsState
+import androidx.compose.runtime.livedata.observeAsState
 import androidx.work.WorkManager
 import br.com.rodolpho.financasebeneficios.data.CardCatalogJson
 import br.com.rodolpho.financasebeneficios.data.EconomicIndicatorsWorker
