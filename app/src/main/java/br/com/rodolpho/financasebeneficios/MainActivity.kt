@@ -50,6 +50,10 @@ import br.com.rodolpho.financasebeneficios.domain.CardCatalog
 import br.com.rodolpho.financasebeneficios.domain.CreditCard
 import br.com.rodolpho.financasebeneficios.domain.InvestmentCalculator
 import br.com.rodolpho.financasebeneficios.domain.InvestmentInput
+import br.com.rodolpho.financasebeneficios.domain.FixedIncomeCalculator
+import br.com.rodolpho.financasebeneficios.domain.FixedIncomeInput
+import br.com.rodolpho.financasebeneficios.domain.FixedIncomeResult
+import br.com.rodolpho.financasebeneficios.domain.FixedIncomeType
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -93,7 +97,7 @@ private fun FinanceBenefitsApp() {
             when (selected) {
                 0 -> DashboardScreen(padding)
                 1 -> CardsScreen()
-                2 -> ModuleScreen("Renda fixa", "Ranking de CDB, LCI, LCA, Tesouro e fundos com prazo, carência, liquidez, risco e retorno líquido.")
+                2 -> FixedIncomeScreen(padding)
                 3 -> SimulatorScreen(padding)
                 else -> ModuleScreen("Benefícios", "Consulta de benefícios Visa, Mastercard e Elo por categoria, com condições e fonte oficial.")
             }
@@ -284,6 +288,88 @@ private fun SimulatorScreen(padding: PaddingValues) {
         item {
             Text(
                 "Modelo simplificado: taxa anual efetiva fixa, aporte no fim de cada mês e alíquota informada pelo usuário. Não aplica automaticamente tabela regressiva, IOF, come-cotas, taxas do Tesouro ou regras próprias de FGTS/poupança/fundos.",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
+}
+
+
+@Composable
+private fun FixedIncomeScreen(padding: PaddingValues) {
+    var type by remember { mutableStateOf(FixedIncomeType.CDB) }
+    var principal by remember { mutableStateOf("10000") }
+    var rate by remember { mutableStateOf("12") }
+    var days by remember { mutableStateOf("365") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var result by remember { mutableStateOf<FixedIncomeResult?>(null) }
+    val currency = NumberFormat.getCurrencyInstance(Locale("pt", "BR"))
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item { Text("Simulador de renda fixa", style = MaterialTheme.typography.headlineSmall) }
+        item {
+            Text("Tipo de aplicação", style = MaterialTheme.typography.labelLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FixedIncomeType.values().forEach { option ->
+                    FilterChip(
+                        selected = type == option,
+                        onClick = { type = option; result = null },
+                        label = { Text(option.name) }
+                    )
+                }
+            }
+        }
+        item {
+            OutlinedTextField(
+                value = principal, onValueChange = { principal = it },
+                label = { Text("Valor aplicado (R$)") }, modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+        }
+        item {
+            OutlinedTextField(
+                value = rate, onValueChange = { rate = it },
+                label = { Text("Taxa efetiva anual (%)") }, modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+        }
+        item {
+            OutlinedTextField(
+                value = days, onValueChange = { days = it },
+                label = { Text("Prazo em dias corridos") }, modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+        }
+        item {
+            Button(onClick = {
+                try {
+                    fun number(value: String) = value.trim().replace(".", "").replace(",", ".").toDouble()
+                    result = FixedIncomeCalculator.calculate(
+                        FixedIncomeInput(type, number(principal), number(rate), days.trim().toInt())
+                    )
+                    error = null
+                } catch (exception: Exception) {
+                    error = exception.message ?: "Confira os valores informados."
+                    result = null
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Simular rendimento líquido") }
+        }
+        if (error != null) item { Text(error!!, color = MaterialTheme.colorScheme.error) }
+        result?.let { value ->
+            item { InfoCard("Montante bruto estimado", currency.format(value.grossAmount)) }
+            item { InfoCard("Rendimento bruto", currency.format(value.grossProfit)) }
+            item { InfoCard("IOF estimado", currency.format(value.iof)) }
+            item { InfoCard("Imposto de renda estimado", currency.format(value.incomeTax)) }
+            item { InfoCard("Montante líquido estimado", currency.format(value.netAmount)) }
+            item { InfoCard("Rendimento líquido", currency.format(value.netProfit)) }
+            item { InfoCard("Retorno líquido no período", "%.2f%%".format(value.effectiveNetReturnPercent)) }
+        }
+        item {
+            Text(
+                "Estimativa didática com taxa fixa e capitalização por dias corridos/365. CDB aplica IOF (até 29 dias) e tabela regressiva de IR; LCI/LCA são tratadas como isentas neste modelo. Não representa oferta real, CDI variável, carência, liquidez, taxas, garantias ou regras futuras. Confirme as condições com a instituição antes de investir.",
                 style = MaterialTheme.typography.bodySmall
             )
         }
