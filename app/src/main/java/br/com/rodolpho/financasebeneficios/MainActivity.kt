@@ -49,6 +49,7 @@ import br.com.rodolpho.financasebeneficios.data.CardCatalogJson
 import br.com.rodolpho.financasebeneficios.data.EconomicIndicatorsWorker
 import br.com.rodolpho.financasebeneficios.domain.CardCatalog
 import br.com.rodolpho.financasebeneficios.domain.CreditCard
+import br.com.rodolpho.financasebeneficios.domain.BenefitCatalog
 import br.com.rodolpho.financasebeneficios.domain.InvestmentCalculator
 import br.com.rodolpho.financasebeneficios.domain.InvestmentInput
 import br.com.rodolpho.financasebeneficios.domain.FixedIncomeCalculator
