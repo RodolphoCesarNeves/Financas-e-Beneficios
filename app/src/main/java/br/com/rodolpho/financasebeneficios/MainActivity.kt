@@ -42,12 +42,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.runtime.livedata.observeAsState
 import androidx.work.WorkManager
 import br.com.rodolpho.financasebeneficios.data.CardCatalogJson
 import br.com.rodolpho.financasebeneficios.data.EconomicIndicatorsWorker
 import br.com.rodolpho.financasebeneficios.domain.CardCatalog
 import br.com.rodolpho.financasebeneficios.domain.CreditCard
+import br.com.rodolpho.financasebeneficios.domain.BenefitCatalog
 import br.com.rodolpho.financasebeneficios.domain.InvestmentCalculator
 import br.com.rodolpho.financasebeneficios.domain.InvestmentInput
 import br.com.rodolpho.financasebeneficios.domain.FixedIncomeCalculator
@@ -100,7 +102,7 @@ private fun FinanceBenefitsApp() {
                 1 -> CardsScreen()
                 2 -> FixedIncomeScreen(padding)
                 3 -> SimulatorScreen(padding)
-                else -> ModuleScreen("Benefícios", "Consulta de benefícios Visa, Mastercard e Elo por categoria, com condições e fonte oficial.")
+                else -> BenefitsScreen()
             }
         }
     }
@@ -373,6 +375,84 @@ private fun FixedIncomeScreen(padding: PaddingValues) {
                 "Estimativa didática com taxa fixa e capitalização por dias corridos/365. CDB aplica IOF (até 29 dias) e tabela regressiva de IR; LCI/LCA são tratadas como isentas neste modelo. Não representa oferta real, CDI variável, carência, liquidez, taxas, garantias ou regras futuras. Confirme as condições com a instituição antes de investir.",
                 style = MaterialTheme.typography.bodySmall
             )
+        }
+    }
+}
+
+
+@Composable
+private fun BenefitsScreen() {
+    val uriHandler = LocalUriHandler.current
+    var query by remember { mutableStateOf("") }
+    var selectedBrand by remember { mutableStateOf<String?>(null) }
+    var selectedCategory by remember { mutableStateOf<String?>(null) }
+    val brands = remember { BenefitCatalog.brands() }
+    val categories = remember { BenefitCatalog.categories() }
+    val filtered = remember(query, selectedBrand, selectedCategory) {
+        BenefitCatalog.filter(query, selectedBrand, selectedCategory)
+    }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item { Text("Benefícios por bandeira", style = MaterialTheme.typography.headlineSmall) }
+        item {
+            Text("Catálogo inicial baseado em páginas e guias oficiais. A elegibilidade pode variar por emissor, variante, país e regulamento vigente.",
+                style = MaterialTheme.typography.bodySmall)
+        }
+        item {
+            OutlinedTextField(
+                value = query, onValueChange = { query = it },
+                label = { Text("Buscar benefício ou serviço") },
+                modifier = Modifier.fillMaxWidth(), singleLine = true
+            )
+        }
+        item { Text("Bandeira", style = MaterialTheme.typography.labelLarge) }
+        item {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = selectedBrand == null, onClick = { selectedBrand = null }, label = { Text("Todas") })
+                brands.forEach { brand ->
+                    FilterChip(selected = selectedBrand == brand, onClick = {
+                        selectedBrand = if (selectedBrand == brand) null else brand
+                    }, label = { Text(brand) })
+                }
+            }
+        }
+        item { Text("Categoria", style = MaterialTheme.typography.labelLarge) }
+        item {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = selectedCategory == null, onClick = { selectedCategory = null }, label = { Text("Todas") })
+                categories.forEach { category ->
+                    FilterChip(selected = selectedCategory == category, onClick = {
+                        selectedCategory = if (selectedCategory == category) null else category
+                    }, label = { Text(category) })
+                }
+            }
+        }
+        item { Text("${filtered.size} benefício(s)", style = MaterialTheme.typography.labelMedium) }
+        if (filtered.isEmpty()) {
+            item { Text("Nenhum benefício encontrado para os filtros selecionados.") }
+        } else {
+            items(filtered) { benefit ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(benefit.name, style = MaterialTheme.typography.titleMedium)
+                        Text("${benefit.brand} • ${benefit.category}", style = MaterialTheme.typography.labelMedium)
+                        Text(benefit.description, style = MaterialTheme.typography.bodyMedium)
+                        Text("Elegibilidade indicada: ${benefit.eligibility}", style = MaterialTheme.typography.bodySmall)
+                        Text("Fonte: ${benefit.sourceName} • verificada em ${benefit.checkedOn}",
+                            style = MaterialTheme.typography.bodySmall)
+                        Button(onClick = { runCatching { uriHandler.openUri(benefit.sourceUrl) } }) {
+                            Text("Consultar fonte oficial")
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Text("Importante: este catálogo não substitui o regulamento nem confirma a elegibilidade do cartão específico. Benefícios, franquias e condições podem mudar; confirme com a bandeira e com o emissor antes de utilizar.",
+                style = MaterialTheme.typography.bodySmall)
         }
     }
 }
