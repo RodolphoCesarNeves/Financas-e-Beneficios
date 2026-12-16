@@ -101,6 +101,15 @@ private fun FinanceBenefitsApp() {
 
 @Composable
 private fun DashboardScreen(padding: PaddingValues) {
+    val context = LocalContext.current
+    val indicators = remember {
+        context.getSharedPreferences("finance_indicators", android.content.Context.MODE_PRIVATE)
+    }
+    val selic = indicators.getString("selic_value", null)
+    val selicDate = indicators.getString("selic_date", null)
+    val ipca = indicators.getString("ipca_12m_value", null)
+    val ipcaDate = indicators.getString("ipca_date", null)
+    val lastUpdate = indicators.getLong("last_successful_update", 0L)
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -113,6 +122,18 @@ private fun DashboardScreen(padding: PaddingValues) {
         item { InfoCard("Renda fixa", "Ofertas só serão exibidas como atuais quando houver fonte e data de atualização válidas.") }
         item { InfoCard("Simulador", "Já permite simular taxa anual fixa, valor inicial e aportes mensais.") }
         item { InfoCard("Benefícios", "Benefícios e elegibilidade serão organizados por bandeira e categoria.") }
+        item {
+            InfoCard(
+                "Indicadores econômicos (Banco Central)",
+                "Meta Selic: ${selic?.let { "%.2f%%".format(Locale("pt", "BR"), it.toDouble()) } ?: "aguardando primeira atualização"} (referência: ${selicDate ?: "—"}). IPCA acumulado em 12 meses: ${ipca?.let { "%.2f%%".format(Locale("pt", "BR"), it.toDouble()) } ?: "aguardando primeira atualização"} (último mês: ${ipcaDate ?: "—"})."
+            )
+        }
+        item {
+            Text(
+                if (lastUpdate > 0L) "Última sincronização concluída: ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(lastUpdate))}. A atualização automática ocorre diariamente quando houver conexão." else "Aguardando sincronização inicial dos indicadores. É necessária conexão com a internet.",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
         item {
             Text(
                 "Atenção: os dados da planilha são referência histórica e não representam ofertas ou regras vigentes.",
