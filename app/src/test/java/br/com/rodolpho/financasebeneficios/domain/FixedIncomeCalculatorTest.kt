@@ -30,7 +30,10 @@ class FixedIncomeCalculatorTest {
     @Test fun longerTermUsesLowerIncomeTaxBracket() {
         val short = FixedIncomeCalculator.calculate(FixedIncomeInput(FixedIncomeType.CDB, 10000.0, 12.0, 180))
         val long = FixedIncomeCalculator.calculate(FixedIncomeInput(FixedIncomeType.CDB, 10000.0, 12.0, 721))
-        assertTrue(long.incomeTax < short.incomeTax)
+        val shortTaxRate = short.incomeTax / (short.grossProfit - short.iof) * 100.0
+        val longTaxRate = long.incomeTax / (long.grossProfit - long.iof) * 100.0
+        assertEquals(22.5, shortTaxRate, 0.000001)
+        assertEquals(15.0, longTaxRate, 0.000001)
     }
 
     @Test fun rejectsInvalidInputs() {
