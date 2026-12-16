@@ -54,6 +54,7 @@ import br.com.rodolpho.financasebeneficios.domain.FixedIncomeCalculator
 import br.com.rodolpho.financasebeneficios.domain.FixedIncomeInput
 import br.com.rodolpho.financasebeneficios.domain.FixedIncomeResult
 import br.com.rodolpho.financasebeneficios.domain.FixedIncomeType
+import br.com.rodolpho.financasebeneficios.domain.InputNumberParser
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -261,7 +262,7 @@ private fun SimulatorScreen(padding: PaddingValues) {
         item {
             Button(
                 onClick = {
-                    fun number(value: String) = value.trim().replace(",", ".").toDouble()
+                    fun number(value: String) = InputNumberParser.parse(value)
                     try {
                         result = InvestmentCalculator.calculate(
                             InvestmentInput(number(initial), number(monthly), number(rate), months.toInt(), number(tax), number(inflation))
@@ -346,7 +347,7 @@ private fun FixedIncomeScreen(padding: PaddingValues) {
         item {
             Button(onClick = {
                 try {
-                    fun number(value: String) = value.trim().replace(".", "").replace(",", ".").toDouble()
+                    fun number(value: String) = InputNumberParser.parse(value)
                     result = FixedIncomeCalculator.calculate(
                         FixedIncomeInput(type, number(principal), number(rate), days.trim().toInt())
                     )
