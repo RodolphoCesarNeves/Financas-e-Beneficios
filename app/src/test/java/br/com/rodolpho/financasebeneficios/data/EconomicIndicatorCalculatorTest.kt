@@ -8,7 +8,7 @@ class EconomicIndicatorCalculatorTest {
     @Test
     fun composesTwelveMonthlyInflationRates() {
         val result = EconomicIndicatorCalculator.ipcaAccumulated12Months(List(12) { 0.5 })
-        val expected = (1.005.pow(12) - 1.0) * 100.0
+        val expected = (List(12) { 1.005 }.fold(1.0) { acc, factor -> acc * factor } - 1.0) * 100.0
         assertEquals(expected, result, 0.0000001)
     }
 
@@ -26,5 +26,4 @@ class EconomicIndicatorCalculatorTest {
         }
     }
 
-    private fun Double.pow(exponent: Int): Double = kotlin.math.pow(this, exponent.toDouble())
 }
