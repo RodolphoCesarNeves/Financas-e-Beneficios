@@ -24,7 +24,7 @@ class EconomicIndicatorsWorker(
             val selic = fetchLatest("https://api.bcb.gov.br/dados/serie/bcdata.sgs.432/dados/ultimos/1?formato=json").lastOrNull()\n                ?: error("A série Selic não retornou dados.")
             val ipcaValues = fetchLatest("https://api.bcb.gov.br/dados/serie/bcdata.sgs.433/dados/ultimos/12?formato=json")
             require(ipcaValues.isNotEmpty()) { "A série do IPCA não retornou dados." }
-            val ipca12m = ipcaValues.fold(1.0) { acc, item -> acc * (1.0 + item.second / 100.0) } - 1.0
+            val ipca12m = EconomicIndicatorCalculator.ipcaAccumulated12Months(ipcaValues.map { it.second })
             val preferences = applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
             preferences.edit()
                 .putString("selic_value", selic.second.toString())
