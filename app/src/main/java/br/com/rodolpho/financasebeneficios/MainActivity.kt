@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import br.com.rodolpho.financasebeneficios.data.CardCatalogJson
+import br.com.rodolpho.financasebeneficios.data.EconomicIndicatorsWorker
 import br.com.rodolpho.financasebeneficios.domain.CardCatalog
 import br.com.rodolpho.financasebeneficios.domain.CreditCard
 import br.com.rodolpho.financasebeneficios.domain.InvestmentCalculator
@@ -53,6 +54,7 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        EconomicIndicatorsWorker.schedule(applicationContext)
         setContent { FinanceBenefitsApp() }
     }
 }
