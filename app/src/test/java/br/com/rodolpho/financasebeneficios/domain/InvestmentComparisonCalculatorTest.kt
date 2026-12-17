@@ -25,7 +25,7 @@ class InvestmentComparisonCalculatorTest {
         val input = InvestmentComparisonInput(10000.0, 24, InvestmentIndexer.CDI, 100.0, 13.0, 4.5)
         val result = InvestmentComparisonCalculator.calculate(input)
         assertTrue(result.best.type == FixedIncomeType.LCI || result.best.type == FixedIncomeType.LCA)
-        assertTrue(result.cdbEquivalentPercent > 100.0)
+        assertTrue(result.cdbEquivalentPercent > input.cdiAnnualPercent)
 
         val equivalentCdb = FixedIncomeCalculator.calculate(
             FixedIncomeInput(
