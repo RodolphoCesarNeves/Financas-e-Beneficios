@@ -42,8 +42,7 @@ class NavigationRegressionTest {
 
     @Test
     fun feeWaiverTrackerTabOpens() {
-        composeRule.onNodeWithText("Benefícios").performClick()
         composeRule.onNodeWithText("Isenção").performClick()
-        composeRule.onNodeWithText("Acompanhamento de metas de isenção").assertIsDisplayed()
+        composeRule.onNodeWithText("Metas de isenção de anuidade").assertIsDisplayed()
     }
 }
