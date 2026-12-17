@@ -35,4 +35,30 @@ class InvestmentCalculatorTest {
             InvestmentCalculator.calculate(InvestmentInput(-1.0, 0.0, 10.0, 12))
         }
     }
+
+    @Test
+    fun rejectsNonFiniteInputs() {
+        assertThrows(IllegalArgumentException::class.java) {
+            InvestmentCalculator.calculate(InvestmentInput(Double.POSITIVE_INFINITY, 0.0, 10.0, 12))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            InvestmentCalculator.calculate(InvestmentInput(100.0, Double.NaN, 10.0, 12))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            InvestmentCalculator.calculate(InvestmentInput(100.0, 0.0, Double.POSITIVE_INFINITY, 12))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            InvestmentCalculator.calculate(InvestmentInput(100.0, 0.0, 10.0, 12, annualInflationPercent = Double.NaN))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            InvestmentCalculator.calculate(InvestmentInput(100.0, 0.0, 10.0, 12, incomeTaxPercent = Double.POSITIVE_INFINITY))
+        }
+    }
+
+    @Test
+    fun rejectsOverflowingSimulationResults() {
+        assertThrows(IllegalArgumentException::class.java) {
+            InvestmentCalculator.calculate(InvestmentInput(Double.MAX_VALUE, Double.MAX_VALUE, 0.0, 2, 0.0, 0.0))
+        }
+    }
 }
