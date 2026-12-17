@@ -1,5 +1,6 @@
 package br.com.rodolpho.financasebeneficios
 
+import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
