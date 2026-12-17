@@ -267,8 +267,9 @@ private fun CreditCardItem(card: CreditCard, onSaved: () -> Unit = {}) {
     var showEdit by remember { mutableStateOf(false) }
     val tier = card.tier.orEmpty().lowercase()
     val feeText = annualFee.lowercase()
+    val feeVerified = !card.sourceUrl.isNullOrBlank() && !card.checkedOn.isNullOrBlank()
     val feeColor = when {
-        feeWaiver.isNotBlank() || feeText.contains("depende") || feeText.contains("não informado") -> androidx.compose.ui.graphics.Color(0xFF8A5A00)
+        !feeVerified || feeWaiver.isNotBlank() || feeText.contains("depende") || feeText.contains("não informado") -> androidx.compose.ui.graphics.Color(0xFF8A5A00)
         feeText.contains("não") || feeText.contains("isenta") -> androidx.compose.ui.graphics.Color(0xFF1B5E20)
         else -> androidx.compose.ui.graphics.Color(0xFFB3261E)
     }
@@ -283,7 +284,7 @@ private fun CreditCardItem(card: CreditCard, onSaved: () -> Unit = {}) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(card.name, style = MaterialTheme.typography.titleMedium, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
             Text(listOfNotNull(card.issuer, card.brand, card.tier).joinToString(" • ").ifBlank { "Emissor não informado" }, style = MaterialTheme.typography.bodySmall, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
-            Text("Anuidade: $annualFee", style = MaterialTheme.typography.bodyMedium, color = feeColor)
+            Text("Anuidade: ${if (feeVerified) annualFee else "Não verificada (registro histórico: ${annualFee.ifBlank { "sem informação" }})"}", style = MaterialTheme.typography.bodyMedium, color = feeColor)
             if (feeCost.isNotBlank()) Text("Custo informado: $feeCost", style = MaterialTheme.typography.bodyMedium, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
             if (acquisition.isNotBlank()) Text("Como solicitar: $acquisition", style = MaterialTheme.typography.bodySmall, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
             if (feeWaiver.isNotBlank()) Text("Como obter isenção: $feeWaiver", style = MaterialTheme.typography.bodySmall, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
