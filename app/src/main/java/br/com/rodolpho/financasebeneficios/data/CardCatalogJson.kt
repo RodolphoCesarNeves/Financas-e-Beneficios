@@ -12,7 +12,9 @@ object CardCatalogJson {
                 val name = item.optString("name").trim()
                 if (name.isBlank()) continue
                 add(CreditCard(name, item.stringOrNull("issuer"), item.stringOrNull("brand"),
-                    item.stringOrNull("tier"), item.stringOrNull("annualFee"), item.stringOrNull("feeCost")))
+                    item.stringOrNull("tier"), item.stringOrNull("annualFee"), item.stringOrNull("feeCost"),
+                    item.stringOrNull("acquisition"), item.stringOrNull("feeWaiver"),
+                    item.stringOrNull("sourceUrl"), item.stringOrNull("checkedOn")))
             }
         }
     }

@@ -20,6 +20,17 @@ class BenefitCatalogTest {
         assertTrue(BenefitCatalog.filter(query = "concierge").size >= 2)
     }
 
+    @Test fun expandedCatalogIncludesTravelProtectionsAcrossNetworks() {
+        assertTrue(BenefitCatalog.all().size >= 25)
+        assertTrue(BenefitCatalog.filter(query = "atraso de bagagem").isNotEmpty())
+        assertTrue(BenefitCatalog.filter(query = "Transfer Aeroporto", brand = "Elo").isNotEmpty())
+    }
+
+    @Test fun filtersBenefitsByCardTier() {
+        assertTrue(BenefitCatalog.filter(brand = "Visa", tier = "Infinite").isNotEmpty())
+        assertTrue(BenefitCatalog.filter(brand = "Mastercard", tier = "Black").isNotEmpty())
+    }
+
     @Test fun everyBenefitHasOfficialSourceAndEligibilityNote() {
         assertTrue(BenefitCatalog.all().all {
             it.sourceUrl.startsWith("https://") && it.sourceName.isNotBlank() &&

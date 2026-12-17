@@ -6,18 +6,23 @@ data class CreditCard(
     val brand: String?,
     val tier: String?,
     val annualFee: String?,
-    val feeCost: String?
+    val feeCost: String?,
+    val acquisition: String? = null,
+    val feeWaiver: String? = null,
+    val sourceUrl: String? = null,
+    val checkedOn: String? = null
 )
 
 object CardCatalog {
-    fun filter(cards: List<CreditCard>, query: String = "", brand: String? = null, issuer: String? = null): List<CreditCard> {
+    fun filter(cards: List<CreditCard>, query: String = "", brand: String? = null, issuer: String? = null, tier: String? = null): List<CreditCard> {
         val q = query.trim().lowercase()
         return cards.filter { card ->
             val matchesQuery = q.isEmpty() || listOfNotNull(card.name, card.issuer, card.brand, card.tier, card.feeCost)
                 .any { it.lowercase().contains(q) }
             val matchesBrand = brand.isNullOrBlank() || card.brand.equals(brand, ignoreCase = true)
             val matchesIssuer = issuer.isNullOrBlank() || card.issuer.equals(issuer, ignoreCase = true)
-            matchesQuery && matchesBrand && matchesIssuer
+            val matchesTier = tier.isNullOrBlank() || card.tier.equals(tier, ignoreCase = true)
+            matchesQuery && matchesBrand && matchesIssuer && matchesTier
         }.sortedWith(compareBy<CreditCard> { it.issuer.orEmpty().lowercase() }.thenBy { it.name.lowercase() })
     }
 
@@ -26,4 +31,7 @@ object CardCatalog {
 
     fun issuers(cards: List<CreditCard>): List<String> =
         cards.mapNotNull { it.issuer?.takeIf(String::isNotBlank) }.distinctBy { it.lowercase() }.sorted()
+
+    fun tiers(cards: List<CreditCard>): List<String> =
+        cards.mapNotNull { it.tier?.takeIf(String::isNotBlank) }.distinctBy { it.lowercase() }.sorted()
 }

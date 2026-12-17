@@ -20,6 +20,8 @@ import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -57,6 +59,7 @@ import br.com.rodolpho.financasebeneficios.domain.FixedIncomeInput
 import br.com.rodolpho.financasebeneficios.domain.FixedIncomeResult
 import br.com.rodolpho.financasebeneficios.domain.FixedIncomeType
 import br.com.rodolpho.financasebeneficios.domain.InputNumberParser
+import org.json.JSONObject
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -72,8 +75,7 @@ private data class Destination(val label: String, val icon: ImageVector)
 private val destinations = listOf(
     Destination("Início", Icons.Default.Dashboard),
     Destination("Cartões", Icons.Default.CreditCard),
-    Destination("Renda fixa", Icons.Default.AccountBalance),
-    Destination("Simulador", Icons.Default.Calculate),
+    Destination("Investimentos", Icons.Default.AccountBalance),
     Destination("Benefícios", Icons.Default.CardGiftcard)
 )
 
@@ -99,10 +101,9 @@ private fun FinanceBenefitsApp() {
         ) { padding ->
             when (selected) {
                 0 -> DashboardScreen(padding)
-                1 -> CardsScreen()
-                2 -> FixedIncomeScreen(padding)
-                3 -> SimulatorScreen(padding)
-                else -> BenefitsScreen()
+                1 -> CardsScreen(padding)
+                2 -> SimulatorScreen(padding)
+                else -> BenefitsScreen(padding)
             }
         }
     }
@@ -162,7 +163,7 @@ private fun DashboardScreen(padding: PaddingValues) {
 
 
 @Composable
-private fun CardsScreen() {
+private fun CardsScreen(padding: PaddingValues) {
     val context = LocalContext.current
     val cards = remember(context) {
         runCatching {
@@ -173,12 +174,16 @@ private fun CardsScreen() {
     }
     var query by remember { mutableStateOf("") }
     var selectedBrand by remember { mutableStateOf<String?>(null) }
+    var selectedTier by remember { mutableStateOf<String?>(null) }
+    var selectedIssuer by remember { mutableStateOf<String?>(null) }
     val brands = remember(cards) { CardCatalog.brands(cards) }
-    val filtered = remember(cards, query, selectedBrand) {
-        CardCatalog.filter(cards, query = query, brand = selectedBrand)
+    val tiers = remember(cards) { CardCatalog.tiers(cards) }
+    val issuers = remember(cards) { CardCatalog.issuers(cards) }
+    val filtered = remember(cards, query, selectedBrand, selectedTier, selectedIssuer) {
+        CardCatalog.filter(cards, query = query, brand = selectedBrand, issuer = selectedIssuer, tier = selectedTier)
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Catálogo de cartões", style = MaterialTheme.typography.headlineSmall)
         Text("${cards.size} registros importados da planilha", style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(
@@ -195,6 +200,16 @@ private fun CardsScreen() {
                     selectedBrand = if (selectedBrand == brand) null else brand
                 }, label = { Text(brand) })
             }
+        }
+        Text("Categoria do cartão", style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = selectedTier == null, onClick = { selectedTier = null }, label = { Text("Todas") })
+            tiers.forEach { tier -> FilterChip(selected = selectedTier == tier, onClick = { selectedTier = if (selectedTier == tier) null else tier }, label = { Text(tier) }) }
+        }
+        Text("Banco ou emissor", style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = selectedIssuer == null, onClick = { selectedIssuer = null }, label = { Text("Todos") })
+            issuers.forEach { issuer -> FilterChip(selected = selectedIssuer == issuer, onClick = { selectedIssuer = if (selectedIssuer == issuer) null else issuer }, label = { Text(issuer) }) }
         }
         Text("${filtered.size} resultado(s)", style = MaterialTheme.typography.labelMedium)
         if (cards.isEmpty()) {
@@ -215,91 +230,68 @@ private fun CardsScreen() {
 
 @Composable
 private fun CreditCardItem(card: CreditCard) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(card.name, style = MaterialTheme.typography.titleMedium)
-            Text(listOfNotNull(card.issuer, card.brand, card.tier).joinToString(" • ").ifBlank { "Emissor não informado" },
-                style = MaterialTheme.typography.bodySmall)
-            Text("Anuidade: ${card.annualFee ?: "Não informado"}", style = MaterialTheme.typography.bodyMedium)
-            card.feeCost?.let { Text("Custo informado: $it", style = MaterialTheme.typography.bodyMedium) }
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val identity = listOf(card.name, card.issuer.orEmpty(), card.brand.orEmpty(), card.tier.orEmpty()).joinToString("|")
+    val prefs = remember { context.getSharedPreferences("card_overrides", android.content.Context.MODE_PRIVATE) }
+    val saved = remember(card) { runCatching { JSONObject(prefs.getString(identity, "{}") ?: "{}") }.getOrElse { JSONObject() } }
+    var annualFee by remember(card) { mutableStateOf(saved.optString("annualFee", card.annualFee.orEmpty())) }
+    var feeCost by remember(card) { mutableStateOf(saved.optString("feeCost", card.feeCost.orEmpty())) }
+    var acquisition by remember(card) { mutableStateOf(saved.optString("acquisition", card.acquisition.orEmpty())) }
+    var feeWaiver by remember(card) { mutableStateOf(saved.optString("feeWaiver", card.feeWaiver.orEmpty())) }
+    var showEdit by remember { mutableStateOf(false) }
+    val tier = card.tier.orEmpty().lowercase()
+    val feeText = annualFee.lowercase()
+    val feeColor = when {
+        feeWaiver.isNotBlank() || feeText.contains("depende") || feeText.contains("não informado") -> androidx.compose.ui.graphics.Color(0xFF8A5A00)
+        feeText.contains("não") || feeText.contains("isenta") -> androidx.compose.ui.graphics.Color(0xFF1B5E20)
+        else -> androidx.compose.ui.graphics.Color(0xFFB3261E)
+    }
+    val tierColor = when {
+        tier.contains("black") || tier.contains("infinite") || tier.contains("nanquim") || tier.contains("diners") -> androidx.compose.ui.graphics.Color(0xFF242424)
+        tier.contains("platinum") || tier.contains("platina") -> androidx.compose.ui.graphics.Color(0xFFE0E2E5)
+        tier.contains("gold") || tier.contains("ouro") -> androidx.compose.ui.graphics.Color(0xFFFFE08A)
+        else -> androidx.compose.ui.graphics.Color(0xFFDCEBFF)
+    }
+    val darkTier = tier.contains("black") || tier.contains("infinite") || tier.contains("nanquim") || tier.contains("diners")
+    Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tierColor)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(card.name, style = MaterialTheme.typography.titleMedium, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
+            Text(listOfNotNull(card.issuer, card.brand, card.tier).joinToString(" • ").ifBlank { "Emissor não informado" }, style = MaterialTheme.typography.bodySmall, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
+            Text("Anuidade: $annualFee", style = MaterialTheme.typography.bodyMedium, color = feeColor)
+            if (feeCost.isNotBlank()) Text("Custo informado: $feeCost", style = MaterialTheme.typography.bodyMedium, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
+            if (acquisition.isNotBlank()) Text("Como solicitar: $acquisition", style = MaterialTheme.typography.bodySmall, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
+            if (feeWaiver.isNotBlank()) Text("Como obter isenção: $feeWaiver", style = MaterialTheme.typography.bodySmall, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
+            TextButton(onClick = { showEdit = true }) { Text("Editar informações") }
+            TextButton(onClick = { uriHandler.openUri("https://www.google.com/search?q=" + android.net.Uri.encode("${card.name} ${card.issuer.orEmpty()} cartão anuidade oficial")) }) { Text("Pesquisar atualização") }
         }
+    }
+    if (showEdit) {
+        var editFee by remember { mutableStateOf(annualFee) }
+        var editCost by remember { mutableStateOf(feeCost) }
+        var editAcquisition by remember { mutableStateOf(acquisition) }
+        var editWaiver by remember { mutableStateOf(feeWaiver) }
+        AlertDialog(
+            onDismissRequest = { showEdit = false },
+            title = { Text("Editar ${card.name}") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(editFee, { editFee = it }, label = { Text("Situação da anuidade") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(editCost, { editCost = it }, label = { Text("Valor da anuidade") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(editAcquisition, { editAcquisition = it }, label = { Text("Como solicitar") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(editWaiver, { editWaiver = it }, label = { Text("Condições de isenção") }, modifier = Modifier.fillMaxWidth())
+            } },
+            confirmButton = { TextButton(onClick = {
+                annualFee = editFee; feeCost = editCost; acquisition = editAcquisition; feeWaiver = editWaiver
+                prefs.edit().putString(identity, JSONObject().put("annualFee", annualFee).put("feeCost", feeCost).put("acquisition", acquisition).put("feeWaiver", feeWaiver).toString()).apply()
+                showEdit = false
+            }) { Text("Salvar") } },
+            dismissButton = { TextButton(onClick = { showEdit = false }) { Text("Cancelar") } }
+        )
     }
 }
 
 @Composable
 private fun SimulatorScreen(padding: PaddingValues) {
-    var initial by remember { mutableStateOf("10000") }
-    var monthly by remember { mutableStateOf("500") }
-    var rate by remember { mutableStateOf("12") }
-    var months by remember { mutableStateOf("12") }
-    var tax by remember { mutableStateOf("15") }
-    var inflation by remember { mutableStateOf("4") }
-    var error by remember { mutableStateOf<String?>(null) }
-    var result by remember { mutableStateOf<br.com.rodolpho.financasebeneficios.domain.InvestmentResult?>(null) }
-    val currency = NumberFormat.getCurrencyInstance(Locale("pt", "BR"))
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        item { Text("Simulador inicial", style = MaterialTheme.typography.headlineSmall) }
-        item {
-            OutlinedTextField(initial, { initial = it }, label = { Text("Investimento inicial (R$)") }, modifier = Modifier.fillMaxWidth())
-        }
-        item {
-            OutlinedTextField(monthly, { monthly = it }, label = { Text("Aporte mensal (R$)") }, modifier = Modifier.fillMaxWidth())
-        }
-        item {
-            OutlinedTextField(rate, { rate = it }, label = { Text("Taxa efetiva anual (%)") }, modifier = Modifier.fillMaxWidth())
-        }
-        item {
-            OutlinedTextField(months, { months = it }, label = { Text("Prazo (meses)") }, modifier = Modifier.fillMaxWidth())
-        }
-        item {
-            OutlinedTextField(tax, { tax = it }, label = { Text("IR estimado sobre lucro (%)") }, modifier = Modifier.fillMaxWidth())
-        }
-        item {
-            OutlinedTextField(inflation, { inflation = it }, label = { Text("Inflação anual estimada (%)") }, modifier = Modifier.fillMaxWidth())
-        }
-        item {
-            Button(
-                onClick = {
-                    fun number(value: String) = InputNumberParser.parse(value)
-                    try {
-                        result = InvestmentCalculator.calculate(
-                            InvestmentInput(number(initial), number(monthly), number(rate), months.toInt(), number(tax), number(inflation))
-                        )
-                        error = null
-                    } catch (exception: Exception) {
-                        error = exception.message ?: "Confira os valores informados."
-                        result = null
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Calcular investimento") }
-        }
-        if (error != null) item { Text(error!!, color = MaterialTheme.colorScheme.error) }
-        result?.let { calculation ->
-            item { InfoCard("Total aportado", currency.format(calculation.totalInvested)) }
-            item { InfoCard("Montante bruto estimado", currency.format(calculation.grossAmount)) }
-            item { InfoCard("Lucro bruto estimado", currency.format(calculation.grossProfit)) }
-            item { InfoCard("IR estimado", currency.format(calculation.estimatedTax)) }
-            item { InfoCard("Montante líquido estimado", currency.format(calculation.netAmount)) }
-            item { InfoCard("Lucro líquido estimado", currency.format(calculation.netProfit)) }
-            item { InfoCard("Retorno real anualizado aproximado", "%.2f%%".format(calculation.realAnnualizedReturnPercent)) }
-        }
-        item {
-            Text(
-                "Modelo simplificado: taxa anual efetiva fixa, aporte no fim de cada mês e alíquota informada pelo usuário. Não aplica automaticamente tabela regressiva, IOF, come-cotas, taxas do Tesouro ou regras próprias de FGTS/poupança/fundos.",
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
-    }
-}
-
-
-@Composable
-private fun FixedIncomeScreen(padding: PaddingValues) {
     var type by remember { mutableStateOf(FixedIncomeType.CDB) }
     var principal by remember { mutableStateOf("10000") }
     var rate by remember { mutableStateOf("12") }
@@ -310,55 +302,58 @@ private fun FixedIncomeScreen(padding: PaddingValues) {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { Text("Simulador de renda fixa", style = MaterialTheme.typography.headlineSmall) }
+        item { Text("Simulador de investimentos", style = MaterialTheme.typography.headlineSmall) }
+        item { Text("Escolha o produto. O aplicativo estima IOF e IR automaticamente conforme o tipo e o prazo.", style = MaterialTheme.typography.bodyMedium) }
         item {
-            Text("Tipo de aplicação", style = MaterialTheme.typography.labelLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Tipo de investimento", style = MaterialTheme.typography.labelLarge)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 FixedIncomeType.values().forEach { option ->
                     FilterChip(
                         selected = type == option,
-                        onClick = { type = option; result = null },
-                        label = { Text(option.name) }
+                        onClick = { type = option; result = null; error = null },
+                        label = { Text(option.label) }
                     )
                 }
             }
         }
         item {
             OutlinedTextField(
-                value = principal, onValueChange = { principal = it },
-                label = { Text("Valor aplicado (R$)") }, modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+                value = principal, onValueChange = { principal = it; result = null },
+                label = { Text("Valor aplicado (R$)") }, modifier = Modifier.fillMaxWidth(), singleLine = true
             )
         }
         item {
             OutlinedTextField(
-                value = rate, onValueChange = { rate = it },
-                label = { Text("Taxa efetiva anual (%)") }, modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+                value = rate, onValueChange = { rate = it; result = null },
+                label = { Text("Rentabilidade bruta anual (%)") }, modifier = Modifier.fillMaxWidth(), singleLine = true
+            )
+        }
+        item {
+            Text(
+                "Informe a taxa anual bruta equivalente do investimento. Ex.: se um CDB rende 100% do CDI, use a taxa CDI anual vigente como referência; se rende 110% do CDI, multiplique essa taxa por 1,10. Não é a alíquota do imposto.",
+                style = MaterialTheme.typography.bodySmall
             )
         }
         item {
             OutlinedTextField(
-                value = days, onValueChange = { days = it },
-                label = { Text("Prazo em dias corridos") }, modifier = Modifier.fillMaxWidth(),
-                singleLine = true
+                value = days, onValueChange = { days = it; result = null },
+                label = { Text("Prazo (dias corridos)") }, modifier = Modifier.fillMaxWidth(), singleLine = true
             )
         }
         item {
             Button(onClick = {
                 try {
-                    fun number(value: String) = InputNumberParser.parse(value)
                     result = FixedIncomeCalculator.calculate(
-                        FixedIncomeInput(type, number(principal), number(rate), days.trim().toInt())
+                        FixedIncomeInput(type, InputNumberParser.parse(principal), InputNumberParser.parse(rate), days.trim().toInt())
                     )
                     error = null
                 } catch (exception: Exception) {
                     error = exception.message ?: "Confira os valores informados."
                     result = null
                 }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Simular rendimento líquido") }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Calcular rendimento líquido") }
         }
         if (error != null) item { Text(error!!, color = MaterialTheme.colorScheme.error) }
         result?.let { value ->
@@ -372,28 +367,29 @@ private fun FixedIncomeScreen(padding: PaddingValues) {
         }
         item {
             Text(
-                "Estimativa didática com taxa fixa e capitalização por dias corridos/365. CDB aplica IOF (até 29 dias) e tabela regressiva de IR; LCI/LCA são tratadas como isentas neste modelo. Não representa oferta real, CDI variável, carência, liquidez, taxas, garantias ou regras futuras. Confirme as condições com a instituição antes de investir.",
+                "Estimativa simplificada: taxa anual efetiva fixa e capitalização por dias corridos/365. CDB e Tesouro Direto aplicam IOF nos resgates antes de 30 dias e IR regressivo nesta simulação; LCI/LCA e poupança são tratadas como isentas. Tesouro, CDB pós-fixado, poupança e produtos com taxas variáveis exigem taxa equivalente estimada pelo usuário. Não representa oferta ou cotação. Confirme regras, custos, carência e liquidez com a instituição.",
                 style = MaterialTheme.typography.bodySmall
             )
         }
     }
 }
 
-
 @Composable
-private fun BenefitsScreen() {
+private fun BenefitsScreen(padding: PaddingValues) {
     val uriHandler = LocalUriHandler.current
     var query by remember { mutableStateOf("") }
     var selectedBrand by remember { mutableStateOf<String?>(null) }
     var selectedCategory by remember { mutableStateOf<String?>(null) }
+    var selectedTier by remember { mutableStateOf<String?>(null) }
     val brands = remember { BenefitCatalog.brands() }
     val categories = remember { BenefitCatalog.categories() }
-    val filtered = remember(query, selectedBrand, selectedCategory) {
-        BenefitCatalog.filter(query, selectedBrand, selectedCategory)
+    val tiers = remember { BenefitCatalog.tiers() }
+    val filtered = remember(query, selectedBrand, selectedCategory, selectedTier) {
+        BenefitCatalog.filter(query, selectedBrand, selectedCategory, selectedTier)
     }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
+        modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item { Text("Benefícios por bandeira", style = MaterialTheme.typography.headlineSmall) }
@@ -419,7 +415,16 @@ private fun BenefitsScreen() {
                 }
             }
         }
-        item { Text("Categoria", style = MaterialTheme.typography.labelLarge) }
+        item { Text("Categoria do cartão", style = MaterialTheme.typography.labelLarge) }
+        item {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = selectedTier == null, onClick = { selectedTier = null }, label = { Text("Todas") })
+                tiers.forEach { tier ->
+                    FilterChip(selected = selectedTier == tier, onClick = { selectedTier = if (selectedTier == tier) null else tier }, label = { Text(tier) })
+                }
+            }
+        }
+        item { Text("Categoria do benefício", style = MaterialTheme.typography.labelLarge) }
         item {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = selectedCategory == null, onClick = { selectedCategory = null }, label = { Text("Todas") })

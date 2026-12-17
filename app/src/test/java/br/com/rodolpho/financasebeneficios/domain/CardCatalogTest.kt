@@ -23,6 +23,12 @@ class CardCatalogTest {
         assertTrue(result.all { it.brand == "VISA" && it.issuer == "Banco A" })
     }
 
+    @Test fun filtersByTierAndKeepsUnknownFeeDataAvailable() {
+        val result = CardCatalog.filter(cards, tier = "Black")
+        assertEquals(1, result.size)
+        assertEquals("Cartão Beta", result.first().name)
+    }
+
     @Test fun blankQueryReturnsAllAndBrandListIsDistinct() {
         assertEquals(3, CardCatalog.filter(cards, query = " ").size)
         assertEquals(listOf("MASTER", "VISA"), CardCatalog.brands(cards))
