@@ -11,8 +11,12 @@ class InvestmentComparisonCalculatorTest {
             updatedAt = 123L
         )
         assertEquals(5, result.options.size)
-        assertEquals(result.options.maxBy { it.result.netAmount }.type, result.best.type)
-        assertEquals(result.options.minBy { it.result.netAmount }.type, result.worst.type)
+        val netAmounts = result.options.map { it.result.netAmount }
+        assertEquals(netAmounts.maxOrNull()!!, result.best.result.netAmount, 0.000001)
+        assertEquals(netAmounts.minOrNull()!!, result.worst.result.netAmount, 0.000001)
+        assertTrue(result.options.zipWithNext().all { (left, right) ->
+            left.result.netAmount >= right.result.netAmount
+        })
         assertTrue(result.differenceAmount >= 0.0)
         assertEquals(123L, result.updatedAt)
     }
@@ -21,13 +25,13 @@ class InvestmentComparisonCalculatorTest {
         val result = InvestmentComparisonCalculator.calculate(
             InvestmentComparisonInput(10000.0, 12, InvestmentIndexer.IPCA, 6.0, 13.0, 4.0)
         )
-        assertEquals(10.24, result.options.first().annualRatePercent, 0.0001)
+        assertTrue(result.options.all { kotlin.math.abs(it.annualRatePercent - 10.24) < 0.0001 })
     }
 
     @Test fun prefixRateIsUsedAsAnnualEffectiveRate() {
         val result = InvestmentComparisonCalculator.calculate(
             InvestmentComparisonInput(10000.0, 12, InvestmentIndexer.PREFIXADO, 12.5, 13.0, 4.0)
         )
-        assertEquals(12.5, result.options.first().annualRatePercent, 0.0001)
+        assertTrue(result.options.all { kotlin.math.abs(it.annualRatePercent - 12.5) < 0.0001 })
     }
 }
