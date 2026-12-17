@@ -336,7 +336,7 @@ private fun SimulatorScreen(padding: PaddingValues) {
     var principal by remember { mutableStateOf("10000") }
     var cdiPercent by remember { mutableStateOf("100") }
     var months by remember { mutableStateOf("12") }
-    var inflation by remember(ipca) { mutableStateOf(ipca?.let { "%.2f".format(Locale.US, it) } ?: "") }
+    var inflation by remember(ipca) { mutableStateOf("%.2f".format(Locale.US, ipca ?: 4.5)) }
     var error by remember { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf<FixedIncomeResult?>(null) }
     val currency = NumberFormat.getCurrencyInstance(Locale("pt", "BR"))
@@ -375,7 +375,7 @@ private fun SimulatorScreen(padding: PaddingValues) {
                 modifier = Modifier.fillMaxWidth(), singleLine = true)
         }
         item {
-            Text("CDI anual de referência: ${cdiAnnual?.let { "%.2f%%".format(Locale("pt", "BR"), it) } ?: "aguardando atualização do Banco Central"} • consulta: ${cdiDate ?: "—"}",
+            Text("CDI anual de referência: ${cdiAnnual?.let { "%.2f%%".format(Locale("pt", "BR"), it) } ?: "estimativa provisória baseada na Selic/10% a.a."} • consulta: ${cdiDate ?: "—"}",
                 style = MaterialTheme.typography.bodySmall)
         }
         item {
@@ -384,18 +384,18 @@ private fun SimulatorScreen(padding: PaddingValues) {
         }
         item {
             OutlinedTextField(inflation, { inflation = it; result = null }, label = { Text("Inflação anual estimada (%)") },
-                supportingText = { Text("IPCA acumulado em 12 meses: ${ipca?.let { "%.2f%%".format(Locale("pt", "BR"), it) } ?: "indisponível"} • referência: ${ipcaDate ?: "—"}") },
+                supportingText = { Text("IPCA acumulado em 12 meses: ${ipca?.let { "%.2f%%".format(Locale("pt", "BR"), it) } ?: "estimativa provisória de 4,5% a.a."} • referência: ${ipcaDate ?: "—"}") },
                 modifier = Modifier.fillMaxWidth(), singleLine = true)
         }
         item { InfoCard("Imposto de renda estimado", "${"%.1f".format(Locale("pt", "BR"), taxPercent)}% • calculado automaticamente pelo tipo de investimento e prazo informado.") }
         item {
             Button(onClick = {
                 try {
-                    require(cdiAnnual != null && cdiAnnual > 0.0) { "Aguarde a atualização do CDI pelo Banco Central para calcular." }
-                    require(ipca != null || inflation.isNotBlank()) { "Informe a inflação anual estimada." }
+                    val referenceCdi = cdiAnnual ?: prefs.getString("selic_value", null)?.toDoubleOrNull() ?: 10.0
+                    require(referenceCdi >= 0.0) { "CDI de referência inválido." }
                     result = FixedIncomeCalculator.calculate(
                         FixedIncomeInput(type, InputNumberParser.parse(principal), InputNumberParser.parse(cdiPercent),
-                            cdiAnnual, months.trim().toInt(), InputNumberParser.parse(inflation))
+                            referenceCdi, months.trim().toInt(), InputNumberParser.parse(inflation))
                     )
                     error = null
                 } catch (exception: Exception) {
