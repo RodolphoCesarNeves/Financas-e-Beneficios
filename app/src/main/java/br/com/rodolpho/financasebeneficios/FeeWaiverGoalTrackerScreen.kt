@@ -1,6 +1,6 @@
 package br.com.rodolpho.financasebeneficios
 
-import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -45,6 +45,7 @@ fun FeeWaiverGoalTrackerScreen() {
     var showAdd by remember { mutableStateOf(false) }
     var editingIndex by remember { mutableStateOf<Int?>(null) }
     var achievedInput by remember { mutableStateOf("") }
+    var updateError by remember { mutableStateOf<String?>(null) }
     val currency = remember { NumberFormat.getCurrencyInstance(Locale("pt", "BR")) }
 
     LazyColumn(
@@ -75,7 +76,7 @@ fun FeeWaiverGoalTrackerScreen() {
                         if (goal.dueDate.isNotBlank()) Text("Data limite: ${goal.dueDate}")
                         Text("Realizado: ${currency.format(goal.achievedAmount)} de ${currency.format(goal.targetAmount)}")
                         LinearProgressIndicator(
-                            progress = { (progress.progressPercent / 100.0).toFloat() },
+                            progress = (progress.progressPercent / 100.0).toFloat(),
                             modifier = Modifier.fillMaxWidth()
                         )
                         Text(
@@ -85,6 +86,7 @@ fun FeeWaiverGoalTrackerScreen() {
                             TextButton(onClick = {
                                 editingIndex = index
                                 achievedInput = goal.achievedAmount.toString()
+                                updateError = null
                             }) { Text("Atualizar realizado") }
                             TextButton(onClick = {
                                 goals = goals.filterIndexed { itemIndex, _ -> itemIndex != index }
@@ -158,7 +160,8 @@ fun FeeWaiverGoalTrackerScreen() {
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(goals[index].cardName)
-                        OutlinedTextField(achievedInput, { achievedInput = it }, label = { Text("Valor realizado (R$)") }, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(achievedInput, { achievedInput = it; updateError = null }, label = { Text("Valor realizado (R$)") }, modifier = Modifier.fillMaxWidth())
+                        updateError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     }
                 },
                 confirmButton = {
@@ -169,7 +172,7 @@ fun FeeWaiverGoalTrackerScreen() {
                             goals = goals.toMutableList().also { it[index] = updated }
                             saveGoals(preferences, goals)
                             editingIndex = null
-                        }.onFailure { achievedInput = achievedInput }
+                        }.onFailure { updateError = it.message ?: "Revise o valor informado." }
                     }) { Text("Salvar") }
                 },
                 dismissButton = { TextButton(onClick = { editingIndex = null }) { Text("Cancelar") } }
@@ -178,9 +181,8 @@ fun FeeWaiverGoalTrackerScreen() {
     }
 }
 
-private fun loadGoals(context: Context): List<FeeWaiverGoal> {
-    val raw = context.getSharedPreferences("fee_waiver_goals", Context.MODE_PRIVATE)
-        .getString("goals", "[]") ?: "[]"
+private fun loadGoals(preferences: SharedPreferences): List<FeeWaiverGoal> {
+    val raw = preferences.getString("goals", "[]") ?: "[]"
     return runCatching {
         val array = JSONArray(raw)
         (0 until array.length()).mapNotNull { index ->
@@ -192,12 +194,12 @@ private fun loadGoals(context: Context): List<FeeWaiverGoal> {
                 achievedAmount = item.getDouble("achievedAmount"),
                 period = item.optString("period"),
                 dueDate = item.optString("dueDate")
-            ).also(FeeWaiverGoalCalculator::calculate)
+            ).also { FeeWaiverGoalCalculator.calculate(it) }
         }
     }.getOrDefault(emptyList())
 }
 
-private fun saveGoals(context: Context, goals: List<FeeWaiverGoal>) {
+private fun saveGoals(preferences: SharedPreferences, goals: List<FeeWaiverGoal>) {
     val array = JSONArray()
     goals.forEach { goal ->
         array.put(
@@ -210,6 +212,5 @@ private fun saveGoals(context: Context, goals: List<FeeWaiverGoal>) {
                 .put("dueDate", goal.dueDate)
         )
     }
-    context.getSharedPreferences("fee_waiver_goals", Context.MODE_PRIVATE)
-        .edit().putString("goals", array.toString()).apply()
+    preferences.edit().putString("goals", array.toString()).apply()
 }
