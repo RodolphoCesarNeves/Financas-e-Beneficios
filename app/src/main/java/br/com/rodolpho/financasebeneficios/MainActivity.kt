@@ -231,6 +231,7 @@ private fun CardsScreen(padding: PaddingValues) {
 @Composable
 private fun CreditCardItem(card: CreditCard) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val identity = listOf(card.name, card.issuer.orEmpty(), card.brand.orEmpty(), card.tier.orEmpty()).joinToString("|")
     val prefs = remember { context.getSharedPreferences("card_overrides", android.content.Context.MODE_PRIVATE) }
     val saved = remember(card) { runCatching { JSONObject(prefs.getString(identity, "{}") ?: "{}") }.getOrElse { JSONObject() } }
@@ -262,6 +263,7 @@ private fun CreditCardItem(card: CreditCard) {
             if (acquisition.isNotBlank()) Text("Como solicitar: $acquisition", style = MaterialTheme.typography.bodySmall, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
             if (feeWaiver.isNotBlank()) Text("Como obter isenção: $feeWaiver", style = MaterialTheme.typography.bodySmall, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
             TextButton(onClick = { showEdit = true }) { Text("Editar informações") }
+            TextButton(onClick = { uriHandler.openUri("https://www.google.com/search?q=" + android.net.Uri.encode("${card.name} ${card.issuer.orEmpty()} cartão anuidade oficial")) }) { Text("Pesquisar atualização") }
         }
     }
     if (showEdit) {
