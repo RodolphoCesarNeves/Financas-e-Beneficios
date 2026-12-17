@@ -27,20 +27,22 @@ data class InvestmentResult(
  */
 object InvestmentCalculator {
     fun calculate(input: InvestmentInput): InvestmentResult {
-        require(input.initialAmount >= 0.0) { "Valor inicial não pode ser negativo." }
-        require(input.monthlyContribution >= 0.0) { "Aporte mensal não pode ser negativo." }
-        require(input.annualRatePercent > -100.0) { "Taxa anual inválida." }
+        require(input.initialAmount >= 0.0 && input.initialAmount.isFinite()) { "Valor inicial inválido." }
+        require(input.monthlyContribution >= 0.0 && input.monthlyContribution.isFinite()) { "Aporte mensal inválido." }
+        require(input.annualRatePercent > -100.0 && input.annualRatePercent.isFinite()) { "Taxa anual inválida." }
         require(input.months > 0) { "Prazo deve ser maior que zero." }
-        require(input.incomeTaxPercent in 0.0..100.0) { "Alíquota inválida." }
-        require(input.annualInflationPercent > -100.0) { "Inflação inválida." }
+        require(input.incomeTaxPercent in 0.0..100.0 && input.incomeTaxPercent.isFinite()) { "Alíquota inválida." }
+        require(input.annualInflationPercent > -100.0 && input.annualInflationPercent.isFinite()) { "Inflação inválida." }
 
         val monthlyRate = (1.0 + input.annualRatePercent / 100.0).pow(1.0 / 12.0) - 1.0
         var balance = input.initialAmount
         repeat(input.months) {
             balance *= (1.0 + monthlyRate)
             balance += input.monthlyContribution
+            require(balance.isFinite()) { "Resultado da simulação excede o limite numérico." }
         }
         val invested = input.initialAmount + input.monthlyContribution * input.months
+        require(invested.isFinite()) { "Total investido excede o limite numérico." }
         val profit = (balance - invested).coerceAtLeast(0.0)
         val tax = profit * input.incomeTaxPercent / 100.0
         val net = balance - tax
@@ -50,6 +52,9 @@ object InvestmentCalculator {
         val realAnnualized = if (years > 0.0 && invested > 0.0) {
             ((realNet / invested).pow(1.0 / years) - 1.0) * 100.0
         } else 0.0
+        require(tax.isFinite() && net.isFinite() && realAnnualized.isFinite()) {
+            "Resultado da simulação excede o limite numérico."
+        }
 
         return InvestmentResult(
             totalInvested = invested,
