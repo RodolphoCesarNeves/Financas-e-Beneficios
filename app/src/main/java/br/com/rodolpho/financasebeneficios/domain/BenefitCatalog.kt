@@ -8,7 +8,8 @@ data class CardBenefit(
     val eligibility: String,
     val sourceName: String,
     val sourceUrl: String,
-    val checkedOn: String
+    val checkedOn: String,
+    val tier: String? = null
 )
 
 object BenefitCatalog {
@@ -89,7 +90,9 @@ object BenefitCatalog {
 
     fun categories(): List<String> = entries.map { it.category }.distinct().sorted()
 
-    fun filter(query: String = "", brand: String? = null, category: String? = null): List<CardBenefit> {
+    fun tiers(): List<String> = entries.mapNotNull { it.tier }.flatMap { it.split(",").map(String::trim) }.distinct().sorted()
+
+    fun filter(query: String = "", brand: String? = null, category: String? = null, tier: String? = null): List<CardBenefit> {
         val term = query.trim().lowercase()
         return entries.filter { benefit ->
             val matchesQuery = term.isBlank() || listOf(
@@ -97,7 +100,8 @@ object BenefitCatalog {
             ).any { it.lowercase().contains(term) }
             val matchesBrand = brand.isNullOrBlank() || benefit.brand.equals(brand, ignoreCase = true)
             val matchesCategory = category.isNullOrBlank() || benefit.category.equals(category, ignoreCase = true)
-            matchesQuery && matchesBrand && matchesCategory
+            val matchesTier = tier.isNullOrBlank() || benefit.tier.orEmpty().split(",").any { it.trim().equals(tier, ignoreCase = true) }
+            matchesQuery && matchesBrand && matchesCategory && matchesTier
         }.sortedWith(compareBy<CardBenefit> { it.brand }.thenBy { it.category }.thenBy { it.name })
     }
 }
