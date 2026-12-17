@@ -167,41 +167,34 @@ private fun DashboardScreen(padding: PaddingValues) {
 @Composable
 private fun CardsScreen(padding: PaddingValues) {
     val context = LocalContext.current
-    val cards = remember(context) {
+    val prefs = remember(context) { context.getSharedPreferences("card_overrides", android.content.Context.MODE_PRIVATE) }
+    var revision by remember { mutableIntStateOf(0) }
+    val builtInCards = remember(context) {
         runCatching {
             val first = context.assets.open("cards_part1.json").bufferedReader().use { it.readText() }
             val second = context.assets.open("cards_part2.json").bufferedReader().use { it.readText() }
             CardCatalogJson.parse(first) + CardCatalogJson.parse(second)
         }.getOrElse { emptyList() }
     }
+    val customCards = remember(revision) {
+        runCatching {
+            val json = org.json.JSONObject(prefs.getString("custom_cards", "{\"cards\":[]}") ?: "{\"cards\":[]}")
+            CardCatalogJson.parse(json.toString())
+        }.getOrElse { emptyList() }
+    }
+    val cards = builtInCards + customCards
     var query by remember { mutableStateOf("") }
     var selectedBrand by remember { mutableStateOf<String?>(null) }
     var selectedTier by remember { mutableStateOf<String?>(null) }
     var selectedIssuer by remember { mutableStateOf<String?>(null) }
     var selectedFeeStatus by remember { mutableStateOf<String?>(null) }
-    var overridesRevision by remember { mutableIntStateOf(0) }
-    val overridePrefs = remember(context) { context.getSharedPreferences("card_overrides", android.content.Context.MODE_PRIVATE) }
-    val displayedCards = remember(cards, overridesRevision) {
-        cards.map { card ->
-            val identity = listOf(card.name, card.issuer.orEmpty(), card.brand.orEmpty(), card.tier.orEmpty()).joinToString("|")
-            val saved = runCatching { JSONObject(overridePrefs.getString(identity, "{}") ?: "{}") }.getOrElse { JSONObject() }
-            card.copy(
-                annualFee = if (saved.has("annualFee")) saved.optString("annualFee") else card.annualFee,
-                feeCost = if (saved.has("feeCost")) saved.optString("feeCost") else card.feeCost,
-                acquisition = if (saved.has("acquisition")) saved.optString("acquisition") else card.acquisition,
-                feeWaiver = if (saved.has("feeWaiver")) saved.optString("feeWaiver") else card.feeWaiver,
-                sourceUrl = if (saved.has("sourceUrl")) saved.optString("sourceUrl") else card.sourceUrl,
-                checkedOn = if (saved.has("checkedOn")) saved.optString("checkedOn") else card.checkedOn
-            )
-        }
+    var showAdd by remember { mutableStateOf(false) }
+    val brands = remember(cards) { CardCatalog.brands(cards) }
+    val tiers = remember(cards) { CardCatalog.tiers(cards) }
+    val issuers = remember(cards) { CardCatalog.issuers(cards) }
+    val filtered = remember(cards, query, selectedBrand, selectedTier, selectedIssuer, selectedFeeStatus) {
+        CardCatalog.filter(cards, query = query, brand = selectedBrand, issuer = selectedIssuer, tier = selectedTier, feeStatus = selectedFeeStatus)
     }
-    val brands = remember(displayedCards) { CardCatalog.brands(displayedCards) }
-    val tiers = remember(displayedCards) { CardCatalog.tiers(displayedCards) }
-    val issuers = remember(displayedCards) { CardCatalog.issuers(displayedCards) }
-    val filtered = remember(displayedCards, query, selectedBrand, selectedTier, selectedIssuer, selectedFeeStatus) {
-        CardCatalog.filter(displayedCards, query = query, brand = selectedBrand, issuer = selectedIssuer, tier = selectedTier, feeStatus = selectedFeeStatus)
-    }
-
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -209,10 +202,8 @@ private fun CardsScreen(padding: PaddingValues) {
     ) {
         item { Text("Catálogo de cartões", style = MaterialTheme.typography.headlineSmall) }
         item { Text("${cards.size} registros • ${filtered.size} resultado(s)", style = MaterialTheme.typography.bodySmall) }
-        item {
-            OutlinedTextField(query, { query = it }, label = { Text("Buscar cartão, banco, bandeira ou categoria") },
-                modifier = Modifier.fillMaxWidth(), singleLine = true)
-        }
+        item { Button(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) { Text("Adicionar cartão") } }
+        item { OutlinedTextField(query, { query = it }, label = { Text("Buscar cartão, banco, bandeira ou categoria") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item {
             Text("Bandeira", style = MaterialTheme.typography.labelLarge)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -242,12 +233,61 @@ private fun CardsScreen(padding: PaddingValues) {
                 issuers.forEach { issuer -> FilterChip(selected = selectedIssuer == issuer, onClick = { selectedIssuer = if (selectedIssuer == issuer) null else issuer }, label = { Text(issuer) }) }
             }
         }
-        if (cards.isEmpty()) item { Text("Não foi possível carregar a base local de cartões.", color = MaterialTheme.colorScheme.error) }
-        else if (filtered.isEmpty()) item { Text("Nenhum cartão encontrado. Altere a busca ou o filtro.") }
+        if (filtered.isEmpty()) item { Text("Nenhum cartão encontrado. Altere a busca ou cadastre um cartão.") }
         else items(filtered, key = { listOf(it.name, it.issuer, it.brand, it.tier).joinToString("|") }) {
-            CreditCardItem(it) { overridesRevision++ }
+            CreditCardItem(it) { revision++ }
         }
-        item { Text("Fonte: planilha Cartões e Investimentos (15/12/2026). Dados históricos; confirme anuidade e condições diretamente com o emissor.", style = MaterialTheme.typography.bodySmall) }
+        item { Text("Benefícios e condições devem ser confirmados com o emissor. Registros históricos não são confirmação de oferta atual.", style = MaterialTheme.typography.bodySmall) }
+    }
+    if (showAdd) {
+        var name by remember { mutableStateOf("") }
+        var issuer by remember { mutableStateOf("") }
+        var brand by remember { mutableStateOf("Visa") }
+        var tier by remember { mutableStateOf("Black") }
+        var fee by remember { mutableStateOf("Não informado") }
+        var feeCost by remember { mutableStateOf("") }
+        var lounge by remember { mutableStateOf("") }
+        var benefits by remember { mutableStateOf("") }
+        var source by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showAdd = false },
+            title = { Text("Adicionar cartão") },
+            text = {
+                Column(Modifier.heightIn(max = 560.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(name, { name = it }, label = { Text("Nome do cartão *") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(issuer, { issuer = it }, label = { Text("Banco ou emissor *") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(brand, { brand = it }, label = { Text("Bandeira (Visa, Mastercard, Elo...)") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(tier, { tier = it }, label = { Text("Categoria (Black, Infinite, Gold...)") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(fee, { fee = it }, label = { Text("Anuidade (Sim, Não, Não informado)") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(feeCost, { feeCost = it }, label = { Text("Valor da anuidade") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(lounge, { lounge = it }, label = { Text("Acessos gratuitos a salas VIP (ex.: 6/ano)") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(benefits, { benefits = it }, label = { Text("Outros benefícios e assinaturas") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                    OutlinedTextField(source, { source = it }, label = { Text("URL da fonte oficial (opcional)") }, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (name.isNotBlank() && issuer.isNotBlank()) {
+                        val key = listOf(name.trim(), issuer.trim(), brand.trim(), tier.trim()).joinToString("|")
+                        val obj = org.json.JSONObject().put("name", name.trim()).put("issuer", issuer.trim())
+                            .put("brand", brand.trim()).put("tier", tier.trim()).put("annualFee", fee.trim())
+                            .put("feeCost", feeCost.trim()).put("loungeVisits", lounge.trim())
+                            .put("benefitsSummary", benefits.trim()).put("sourceUrl", source.trim())
+                            .put("checkedOn", "")
+                        val root = runCatching { org.json.JSONObject(prefs.getString("custom_cards", "{\"cards\":[]}") ?: "{\"cards\":[]}") }.getOrElse { org.json.JSONObject().put("cards", org.json.JSONArray()) }
+                        val array = root.optJSONArray("cards") ?: org.json.JSONArray()
+                        val duplicate = (0 until array.length()).any { array.optJSONObject(it)?.optString("name") == name.trim() && array.optJSONObject(it)?.optString("issuer") == issuer.trim() }
+                        if (!duplicate) {
+                            array.put(obj); root.put("cards", array)
+                            prefs.edit().putString("custom_cards", root.toString()).apply()
+                            revision++
+                            showAdd = false
+                        }
+                    }
+                }) { Text("Salvar cartão") }
+            },
+            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancelar") } }
+        )
     }
 }
 
