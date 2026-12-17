@@ -302,6 +302,8 @@ private fun CreditCardItem(card: CreditCard, onSaved: () -> Unit = {}) {
     var feeCost by remember(card) { mutableStateOf(saved.optString("feeCost", card.feeCost.orEmpty())) }
     var acquisition by remember(card) { mutableStateOf(saved.optString("acquisition", card.acquisition.orEmpty())) }
     var feeWaiver by remember(card) { mutableStateOf(saved.optString("feeWaiver", card.feeWaiver.orEmpty())) }
+    var benefitsSummary by remember(card) { mutableStateOf(saved.optString("benefitsSummary", card.benefitsSummary.orEmpty())) }
+    var loungeVisits by remember(card) { mutableStateOf(saved.optString("loungeVisits", card.loungeVisits.orEmpty())) }
     var showEdit by remember { mutableStateOf(false) }
     val tier = card.tier.orEmpty().lowercase()
     val feeText = annualFee.lowercase()
@@ -326,6 +328,8 @@ private fun CreditCardItem(card: CreditCard, onSaved: () -> Unit = {}) {
             if (feeCost.isNotBlank()) Text("Custo informado: $feeCost", style = MaterialTheme.typography.bodyMedium, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
             if (acquisition.isNotBlank()) Text("Como solicitar: $acquisition", style = MaterialTheme.typography.bodySmall, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
             if (feeWaiver.isNotBlank()) Text("Como obter isenção: $feeWaiver", style = MaterialTheme.typography.bodySmall, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
+            if (loungeVisits.isNotBlank()) Text("Salas VIP: $loungeVisits", style = MaterialTheme.typography.bodyMedium, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
+            if (benefitsSummary.isNotBlank()) Text("Outros benefícios: $benefitsSummary", style = MaterialTheme.typography.bodySmall, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
             TextButton(onClick = { showEdit = true }) { Text("Editar informações") }
             TextButton(onClick = { uriHandler.openUri(card.sourceUrl?.takeIf { it.startsWith("https://") } ?: ("https://www.google.com/search?q=" + android.net.Uri.encode("${card.name} ${card.issuer.orEmpty()} cartão anuidade oficial"))) }) { Text("Consultar fonte / pesquisar atualização") }
         }
@@ -335,6 +339,8 @@ private fun CreditCardItem(card: CreditCard, onSaved: () -> Unit = {}) {
         var editCost by remember { mutableStateOf(feeCost) }
         var editAcquisition by remember { mutableStateOf(acquisition) }
         var editWaiver by remember { mutableStateOf(feeWaiver) }
+        var editBenefits by remember { mutableStateOf(benefitsSummary) }
+        var editLounge by remember { mutableStateOf(loungeVisits) }
         var editSource by remember { mutableStateOf(card.sourceUrl.orEmpty()) }
         var editCheckedOn by remember { mutableStateOf(card.checkedOn.orEmpty()) }
         AlertDialog(
@@ -345,12 +351,15 @@ private fun CreditCardItem(card: CreditCard, onSaved: () -> Unit = {}) {
                 OutlinedTextField(editCost, { editCost = it }, label = { Text("Valor da anuidade") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(editAcquisition, { editAcquisition = it }, label = { Text("Como solicitar") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(editWaiver, { editWaiver = it }, label = { Text("Condições de isenção") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(editLounge, { editLounge = it }, label = { Text("Acessos gratuitos a salas VIP") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(editBenefits, { editBenefits = it }, label = { Text("Outros benefícios e assinaturas") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
                 OutlinedTextField(editSource, { editSource = it }, label = { Text("Fonte / URL oficial") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(editCheckedOn, { editCheckedOn = it }, label = { Text("Data da verificação") }, modifier = Modifier.fillMaxWidth())
             } },
             confirmButton = { TextButton(onClick = {
                 annualFee = editFee; feeCost = editCost; acquisition = editAcquisition; feeWaiver = editWaiver
-                prefs.edit().putString(identity, JSONObject().put("annualFee", annualFee).put("feeCost", feeCost).put("acquisition", acquisition).put("feeWaiver", feeWaiver).put("sourceUrl", editSource).put("checkedOn", editCheckedOn).toString()).apply()
+                benefitsSummary = editBenefits; loungeVisits = editLounge
+                prefs.edit().putString(identity, JSONObject().put("annualFee", annualFee).put("feeCost", feeCost).put("acquisition", editAcquisition).put("feeWaiver", feeWaiver).put("benefitsSummary", benefitsSummary).put("loungeVisits", loungeVisits).put("sourceUrl", editSource).put("checkedOn", editCheckedOn).toString()).apply()
                 showEdit = false
                 onSaved()
             }) { Text("Salvar") } },
