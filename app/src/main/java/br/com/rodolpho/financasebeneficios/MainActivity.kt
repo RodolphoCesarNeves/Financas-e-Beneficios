@@ -52,6 +52,7 @@ import androidx.work.WorkManager
 import br.com.rodolpho.financasebeneficios.data.CardCatalogJson
 import br.com.rodolpho.financasebeneficios.data.EconomicIndicatorsWorker
 import br.com.rodolpho.financasebeneficios.domain.CardCatalog
+import br.com.rodolpho.financasebeneficios.domain.CardStatusFilter
 import br.com.rodolpho.financasebeneficios.domain.CreditCard
 import br.com.rodolpho.financasebeneficios.domain.BenefitCatalog
 import br.com.rodolpho.financasebeneficios.domain.InvestmentCalculator
@@ -202,8 +203,12 @@ private fun CardsScreen(padding: PaddingValues) {
         CardCatalog.filter(cards, query = query, brand = selectedBrand, issuer = selectedIssuer, tier = selectedTier, feeStatus = selectedFeeStatus)
             .filter { card ->
                 val identity = listOf(card.name, card.issuer.orEmpty(), card.brand.orEmpty(), card.tier.orEmpty()).joinToString("|")
-                (!favoriteOnly || prefs.getBoolean("favorite:$identity", false)) &&
-                    (!acquiredOnly || prefs.getBoolean("acquired:$identity", false))
+                CardStatusFilter.matches(
+                    favorite = prefs.getBoolean("favorite:$identity", false),
+                    acquired = prefs.getBoolean("acquired:$identity", false),
+                    favoriteOnly = favoriteOnly,
+                    acquiredOnly = acquiredOnly
+                )
             }
     }
     LazyColumn(
