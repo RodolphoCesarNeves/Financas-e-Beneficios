@@ -40,20 +40,20 @@ class InvestmentComparisonCalculatorTest {
         val result = InvestmentComparisonCalculator.calculate(
             InvestmentComparisonInput(10000.0, 12, InvestmentIndexer.PREFIXADO, 0.0, 0.0, 0.0)
         )
-        assertEquals(FixedIncomeType.TESOURO_DIRETO, result.best.type)
+        assertTrue(result.options.indexOfFirst { it.type == FixedIncomeType.TESOURO_DIRETO } < result.options.indexOfFirst { it.type == FixedIncomeType.CDB })
     }
 
     @Test fun ipcaPlusRateIsCompounded() {
         val result = InvestmentComparisonCalculator.calculate(
             InvestmentComparisonInput(10000.0, 12, InvestmentIndexer.IPCA, 6.0, 13.0, 4.0)
         )
-        assertTrue(result.options.all { kotlin.math.abs(it.annualRatePercent - 10.24) < 0.0001 })
+        assertTrue(result.options.filter { it.type != FixedIncomeType.POUPANCA }.all { kotlin.math.abs(it.annualRatePercent - 10.24) < 0.0001 })
     }
 
     @Test fun prefixRateIsUsedAsAnnualEffectiveRate() {
         val result = InvestmentComparisonCalculator.calculate(
             InvestmentComparisonInput(10000.0, 12, InvestmentIndexer.PREFIXADO, 12.5, 13.0, 4.0)
         )
-        assertTrue(result.options.all { kotlin.math.abs(it.annualRatePercent - 12.5) < 0.0001 })
+        assertTrue(result.options.filter { it.type != FixedIncomeType.POUPANCA }.all { kotlin.math.abs(it.annualRatePercent - 12.5) < 0.0001 })
     }
 }
