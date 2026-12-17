@@ -321,84 +321,112 @@ private fun CreditCardItem(card: CreditCard, onSaved: () -> Unit = {}) {
 
 @Composable
 private fun SimulatorScreen(padding: PaddingValues) {
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("finance_indicators", android.content.Context.MODE_PRIVATE) }
+    val refresh by WorkManager.getInstance(context)
+        .getWorkInfosForUniqueWorkLiveData("economic-indicators-daily-refresh").observeAsState()
+    val initial by WorkManager.getInstance(context)
+        .getWorkInfosForUniqueWorkLiveData("economic-indicators-initial-refresh").observeAsState()
+    val revision = refresh?.firstOrNull()?.state to initial?.firstOrNull()?.state
+    val cdiAnnual = remember(revision) { prefs.getString("cdi_annual_value", null)?.toDoubleOrNull() }
+    val ipca = remember(revision) { prefs.getString("ipca_12m_value", null)?.toDoubleOrNull() }
+    val cdiDate = prefs.getString("cdi_date", null)
+    val ipcaDate = prefs.getString("ipca_date", null)
     var type by remember { mutableStateOf(FixedIncomeType.CDB) }
     var principal by remember { mutableStateOf("10000") }
-    var rate by remember { mutableStateOf("12") }
-    var days by remember { mutableStateOf("365") }
+    var cdiPercent by remember { mutableStateOf("100") }
+    var months by remember { mutableStateOf("12") }
+    var inflation by remember(ipca) { mutableStateOf(ipca?.let { "%.2f".format(Locale.US, it) } ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf<FixedIncomeResult?>(null) }
     val currency = NumberFormat.getCurrencyInstance(Locale("pt", "BR"))
+    val taxPercent = months.toIntOrNull()?.takeIf { it > 0 }?.let { FixedIncomeCalculator.incomeTaxPercent(type, it) } ?: 0.0
+    val typeColor = when (type) {
+        FixedIncomeType.CDB -> androidx.compose.ui.graphics.Color(0xFFDCEBFF)
+        FixedIncomeType.LCI -> androidx.compose.ui.graphics.Color(0xFFDDF3E4)
+        FixedIncomeType.LCA -> androidx.compose.ui.graphics.Color(0xFFFFE8C2)
+        FixedIncomeType.TESOURO_DIRETO -> androidx.compose.ui.graphics.Color(0xFFE9DDF8)
+        FixedIncomeType.POUPANCA -> androidx.compose.ui.graphics.Color(0xFFFFE0E0)
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(bottom = 24.dp)
     ) {
         item { Text("Simulador de investimentos", style = MaterialTheme.typography.headlineSmall) }
-        item { Text("Escolha o produto. O aplicativo estima IOF e IR automaticamente conforme o tipo e o prazo.", style = MaterialTheme.typography.bodyMedium) }
+        item { Text("Rentabilidade projetada com base no CDI atualizado e no percentual contratado.", style = MaterialTheme.typography.bodyMedium) }
         item {
             Text("Tipo de investimento", style = MaterialTheme.typography.labelLarge)
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 FixedIncomeType.values().forEach { option ->
-                    FilterChip(
-                        selected = type == option,
-                        onClick = { type = option; result = null; error = null },
-                        label = { Text(option.label) }
-                    )
+                    FilterChip(selected = type == option, onClick = { type = option; result = null; error = null },
+                        label = { Text(option.label) })
                 }
             }
         }
         item {
-            OutlinedTextField(
-                value = principal, onValueChange = { principal = it; result = null },
-                label = { Text("Valor aplicado (R$)") }, modifier = Modifier.fillMaxWidth(), singleLine = true
-            )
+            OutlinedTextField(principal, { principal = it; result = null }, label = { Text("Valor aplicado (R$)") },
+                modifier = Modifier.fillMaxWidth(), singleLine = true)
         }
         item {
-            OutlinedTextField(
-                value = rate, onValueChange = { rate = it; result = null },
-                label = { Text("Rentabilidade bruta anual (%)") }, modifier = Modifier.fillMaxWidth(), singleLine = true
-            )
+            OutlinedTextField(cdiPercent, { cdiPercent = it; result = null }, label = { Text("Rentabilidade contratada (% do CDI)") },
+                supportingText = { Text("Ex.: 90%, 100%, 105% ou 110% do CDI") },
+                modifier = Modifier.fillMaxWidth(), singleLine = true)
         }
         item {
-            Text(
-                "Informe a taxa anual bruta equivalente do investimento. Ex.: se um CDB rende 100% do CDI, use a taxa CDI anual vigente como referência; se rende 110% do CDI, multiplique essa taxa por 1,10. Não é a alíquota do imposto.",
-                style = MaterialTheme.typography.bodySmall
-            )
+            Text("CDI anual de referência: ${cdiAnnual?.let { "%.2f%%".format(Locale("pt", "BR"), it) } ?: "aguardando atualização do Banco Central"} • consulta: ${cdiDate ?: "—"}",
+                style = MaterialTheme.typography.bodySmall)
         }
         item {
-            OutlinedTextField(
-                value = days, onValueChange = { days = it; result = null },
-                label = { Text("Prazo (dias corridos)") }, modifier = Modifier.fillMaxWidth(), singleLine = true
-            )
+            OutlinedTextField(months, { months = it; result = null }, label = { Text("Prazo do investimento (meses)") },
+                modifier = Modifier.fillMaxWidth(), singleLine = true)
         }
+        item {
+            OutlinedTextField(inflation, { inflation = it; result = null }, label = { Text("Inflação anual estimada (%)") },
+                supportingText = { Text("IPCA acumulado em 12 meses: ${ipca?.let { "%.2f%%".format(Locale("pt", "BR"), it) } ?: "indisponível"} • referência: ${ipcaDate ?: "—"}") },
+                modifier = Modifier.fillMaxWidth(), singleLine = true)
+        }
+        item { InfoCard("Imposto de renda estimado", "${"%.1f".format(Locale("pt", "BR"), taxPercent)}% • calculado automaticamente pelo tipo de investimento e prazo informado.") }
         item {
             Button(onClick = {
                 try {
+                    require(cdiAnnual != null && cdiAnnual > 0.0) { "Aguarde a atualização do CDI pelo Banco Central para calcular." }
+                    require(ipca != null || inflation.isNotBlank()) { "Informe a inflação anual estimada." }
                     result = FixedIncomeCalculator.calculate(
-                        FixedIncomeInput(type, InputNumberParser.parse(principal), InputNumberParser.parse(rate), days.trim().toInt())
+                        FixedIncomeInput(type, InputNumberParser.parse(principal), InputNumberParser.parse(cdiPercent),
+                            cdiAnnual, months.trim().toInt(), InputNumberParser.parse(inflation))
                     )
                     error = null
                 } catch (exception: Exception) {
                     error = exception.message ?: "Confira os valores informados."
                     result = null
                 }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Calcular rendimento líquido") }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Calcular investimento") }
         }
         if (error != null) item { Text(error!!, color = MaterialTheme.colorScheme.error) }
         result?.let { value ->
-            item { InfoCard("Montante bruto estimado", currency.format(value.grossAmount)) }
-            item { InfoCard("Rendimento bruto", currency.format(value.grossProfit)) }
+            item { Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = typeColor)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Premissas: ${type.label} • ${"%.1f".format(Locale("pt", "BR"), cdiPercent.toDoubleOrNull() ?: 0.0)}% do CDI • $months meses")
+                    Text("Taxa anual equivalente: ${"%.2f%%".format(Locale("pt", "BR"), value.annualRatePercent)}")
+                }
+            } }
+            item { InfoCard("Montante bruto ao final do período", currency.format(value.grossAmount)) }
+            item { InfoCard("Rendimento bruto total", currency.format(value.grossProfit)) }
+            item { InfoCard("Rendimento bruto médio mensal", currency.format(value.grossMonthlyAverage)) }
+            item { InfoCard("Rendimento bruto médio diário", currency.format(value.grossDailyAverage)) }
             item { InfoCard("IOF estimado", currency.format(value.iof)) }
-            item { InfoCard("Imposto de renda estimado", currency.format(value.incomeTax)) }
-            item { InfoCard("Montante líquido estimado", currency.format(value.netAmount)) }
-            item { InfoCard("Rendimento líquido", currency.format(value.netProfit)) }
-            item { InfoCard("Retorno líquido no período", "%.2f%%".format(value.effectiveNetReturnPercent)) }
+            item { InfoCard("Imposto de renda estimado (${"%.1f".format(Locale("pt", "BR"), value.incomeTaxPercent)}%)", currency.format(value.incomeTax)) }
+            item { InfoCard("Montante líquido ao final do período", currency.format(value.netAmount)) }
+            item { InfoCard("Rendimento líquido total", currency.format(value.netProfit)) }
+            item { InfoCard("Rendimento líquido médio mensal", currency.format(value.netMonthlyAverage)) }
+            item { InfoCard("Rendimento líquido médio diário", currency.format(value.netDailyAverage)) }
+            item { InfoCard("Rentabilidade líquida real mensal (após inflação)", "${"%.4f%%".format(Locale("pt", "BR"), value.realNetMonthlyReturnPercent)}") }
         }
         item {
-            Text(
-                "Estimativa simplificada: taxa anual efetiva fixa e capitalização por dias corridos/365. CDB e Tesouro Direto aplicam IOF nos resgates antes de 30 dias e IR regressivo nesta simulação; LCI/LCA e poupança são tratadas como isentas. Tesouro, CDB pós-fixado, poupança e produtos com taxas variáveis exigem taxa equivalente estimada pelo usuário. Não representa oferta ou cotação. Confirme regras, custos, carência e liquidez com a instituição.",
-                style = MaterialTheme.typography.bodySmall
-            )
+            Text("Estimativa: CDI diário convertido em taxa anual efetiva e projetado por meses; aportes adicionais não estão incluídos. Médias diárias usam 30 dias por mês. IR segue a tabela regressiva simplificada para CDB/Tesouro; LCI/LCA e poupança são tratadas como isentas nesta versão. Tesouro, poupança, custos, carência e liquidez possuem regras próprias. A rentabilidade real é calculada por composição após inflação. Não representa oferta nem garantia de rendimento.",
+                style = MaterialTheme.typography.bodySmall)
         }
     }
 }
