@@ -174,9 +174,13 @@ private fun CardsScreen(padding: PaddingValues) {
     }
     var query by remember { mutableStateOf("") }
     var selectedBrand by remember { mutableStateOf<String?>(null) }
+    var selectedTier by remember { mutableStateOf<String?>(null) }
+    var selectedIssuer by remember { mutableStateOf<String?>(null) }
     val brands = remember(cards) { CardCatalog.brands(cards) }
-    val filtered = remember(cards, query, selectedBrand) {
-        CardCatalog.filter(cards, query = query, brand = selectedBrand)
+    val tiers = remember(cards) { CardCatalog.tiers(cards) }
+    val issuers = remember(cards) { CardCatalog.issuers(cards) }
+    val filtered = remember(cards, query, selectedBrand, selectedTier, selectedIssuer) {
+        CardCatalog.filter(cards, query = query, brand = selectedBrand, issuer = selectedIssuer, tier = selectedTier)
     }
 
     Column(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -196,6 +200,16 @@ private fun CardsScreen(padding: PaddingValues) {
                     selectedBrand = if (selectedBrand == brand) null else brand
                 }, label = { Text(brand) })
             }
+        }
+        Text("Categoria do cartão", style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = selectedTier == null, onClick = { selectedTier = null }, label = { Text("Todas") })
+            tiers.forEach { tier -> FilterChip(selected = selectedTier == tier, onClick = { selectedTier = if (selectedTier == tier) null else tier }, label = { Text(tier) }) }
+        }
+        Text("Banco ou emissor", style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = selectedIssuer == null, onClick = { selectedIssuer = null }, label = { Text("Todos") })
+            issuers.forEach { issuer -> FilterChip(selected = selectedIssuer == issuer, onClick = { selectedIssuer = if (selectedIssuer == issuer) null else issuer }, label = { Text(issuer) }) }
         }
         Text("${filtered.size} resultado(s)", style = MaterialTheme.typography.labelMedium)
         if (cards.isEmpty()) {
@@ -228,7 +242,7 @@ private fun CreditCardItem(card: CreditCard) {
     val tier = card.tier.orEmpty().lowercase()
     val feeText = annualFee.lowercase()
     val feeColor = when {
-        feeWaiver.isNotBlank() -> androidx.compose.ui.graphics.Color(0xFF8A5A00)
+        feeWaiver.isNotBlank() || feeText.contains("depende") || feeText.contains("não informado") -> androidx.compose.ui.graphics.Color(0xFF8A5A00)
         feeText.contains("não") || feeText.contains("isenta") -> androidx.compose.ui.graphics.Color(0xFF1B5E20)
         else -> androidx.compose.ui.graphics.Color(0xFFB3261E)
     }
