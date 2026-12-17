@@ -36,6 +36,19 @@ class FixedIncomeCalculatorTest {
         assertEquals(15.0, longTaxRate, 0.000001)
     }
 
+    @Test fun savingsIsTaxExemptInThisEstimate() {
+        val result = FixedIncomeCalculator.calculate(FixedIncomeInput(FixedIncomeType.POUPANCA, 10000.0, 6.0, 365))
+        assertEquals(result.grossAmount, result.netAmount, 0.000001)
+        assertEquals(0.0, result.iof, 0.0)
+        assertEquals(0.0, result.incomeTax, 0.0)
+    }
+
+    @Test fun treasuryUsesRegressiveIncomeTaxAndIof() {
+        val result = FixedIncomeCalculator.calculate(FixedIncomeInput(FixedIncomeType.TESOURO_DIRETO, 10000.0, 12.0, 10))
+        assertTrue(result.iof > 0.0)
+        assertTrue(result.incomeTax > 0.0)
+    }
+
     @Test fun rejectsInvalidInputs() {
         assertThrows(IllegalArgumentException::class.java) {
             FixedIncomeCalculator.calculate(FixedIncomeInput(FixedIncomeType.CDB, 0.0, 10.0, 365))
