@@ -13,6 +13,7 @@ import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
+import kotlin.math.pow
 
 class EconomicIndicatorsWorker(
     appContext: Context,
@@ -26,12 +27,17 @@ class EconomicIndicatorsWorker(
             val ipcaValues = fetchLatest("https://api.bcb.gov.br/dados/serie/bcdata.sgs.433/dados/ultimos/12?formato=json")
             require(ipcaValues.isNotEmpty()) { "A série do IPCA não retornou dados." }
             val ipca12m = EconomicIndicatorCalculator.ipcaAccumulated12Months(ipcaValues.map { it.second })
+            val cdiDaily = fetchLatest("https://api.bcb.gov.br/dados/serie/bcdata.sgs.12/dados/ultimos/1?formato=json").lastOrNull()
+                ?: error("A série CDI não retornou dados.")
+            val cdiAnnual = ((1.0 + cdiDaily.second / 100.0).pow(252.0) - 1.0) * 100.0
             val preferences = applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
             preferences.edit()
                 .putString("selic_value", selic.second.toString())
                 .putString("selic_date", selic.first)
                 .putString("ipca_12m_value", ipca12m.toString())
                 .putString("ipca_date", ipcaValues.last().first)
+                .putString("cdi_annual_value", cdiAnnual.toString())
+                .putString("cdi_date", cdiDaily.first)
                 .putLong("last_successful_update", System.currentTimeMillis())
                 .apply()
             Result.success()
