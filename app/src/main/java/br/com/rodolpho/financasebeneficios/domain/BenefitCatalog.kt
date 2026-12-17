@@ -109,7 +109,7 @@ object BenefitCatalog {
 
     fun categories(): List<String> = all().map { it.category }.distinct().sorted()
 
-    fun tiers(): List<String> = all().mapNotNull { it.tier }.flatMap { it.split(",").map(String::trim) }.distinct().sorted()
+    fun tiers(): List<String> = all().flatMap { benefit -> benefit.tier?.split(",")?.map(String::trim) ?: listOf("Infinite", "Signature", "Platinum", "Black", "Nanquim", "Grafite", "Diners Club").filter { benefit.eligibility.contains(it, ignoreCase = true) } }.distinct().sorted()
 
     fun filter(query: String = "", brand: String? = null, category: String? = null, tier: String? = null): List<CardBenefit> {
         val term = query.trim().lowercase()
@@ -119,7 +119,8 @@ object BenefitCatalog {
             ).any { it.lowercase().contains(term) }
             val matchesBrand = brand.isNullOrBlank() || benefit.brand.equals(brand, ignoreCase = true)
             val matchesCategory = category.isNullOrBlank() || benefit.category.equals(category, ignoreCase = true)
-            val matchesTier = tier.isNullOrBlank() || benefit.tier.orEmpty().split(",").any { it.trim().equals(tier, ignoreCase = true) }
+            val eligibleTiers = benefit.tier?.split(",") ?: listOf("Infinite", "Signature", "Platinum", "Black", "Nanquim", "Grafite", "Diners Club").filter { benefit.eligibility.contains(it, ignoreCase = true) }
+            val matchesTier = tier.isNullOrBlank() || eligibleTiers.any { it.trim().equals(tier, ignoreCase = true) }
             matchesQuery && matchesBrand && matchesCategory && matchesTier
         }.sortedWith(compareBy<CardBenefit> { it.brand }.thenBy { it.category }.thenBy { it.name })
     }
