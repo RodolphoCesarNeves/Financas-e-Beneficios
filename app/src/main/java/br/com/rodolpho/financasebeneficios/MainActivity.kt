@@ -192,12 +192,19 @@ private fun CardsScreen(padding: PaddingValues) {
     var selectedTier by remember { mutableStateOf<String?>(null) }
     var selectedIssuer by remember { mutableStateOf<String?>(null) }
     var selectedFeeStatus by remember { mutableStateOf<String?>(null) }
+    var favoriteOnly by remember { mutableStateOf(false) }
+    var acquiredOnly by remember { mutableStateOf(false) }
     var showAdd by remember { mutableStateOf(false) }
     val brands = remember(cards) { CardCatalog.brands(cards) }
     val tiers = remember(cards) { CardCatalog.tiers(cards) }
     val issuers = remember(cards) { CardCatalog.issuers(cards) }
-    val filtered = remember(cards, query, selectedBrand, selectedTier, selectedIssuer, selectedFeeStatus) {
+    val filtered = remember(cards, query, selectedBrand, selectedTier, selectedIssuer, selectedFeeStatus, favoriteOnly, acquiredOnly, revision) {
         CardCatalog.filter(cards, query = query, brand = selectedBrand, issuer = selectedIssuer, tier = selectedTier, feeStatus = selectedFeeStatus)
+            .filter { card ->
+                val identity = listOf(card.name, card.issuer.orEmpty(), card.brand.orEmpty(), card.tier.orEmpty()).joinToString("|")
+                (!favoriteOnly || prefs.getBoolean("favorite:$identity", false)) &&
+                    (!acquiredOnly || prefs.getBoolean("acquired:$identity", false))
+            }
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
@@ -308,6 +315,8 @@ private fun CreditCardItem(card: CreditCard, onSaved: () -> Unit = {}) {
     var feeWaiver by remember(card) { mutableStateOf(saved.optString("feeWaiver", card.feeWaiver.orEmpty())) }
     var benefitsSummary by remember(card) { mutableStateOf(saved.optString("benefitsSummary", card.benefitsSummary.orEmpty())) }
     var loungeVisits by remember(card) { mutableStateOf(saved.optString("loungeVisits", card.loungeVisits.orEmpty())) }
+    var favorite by remember(card) { mutableStateOf(prefs.getBoolean("favorite:$identity", false)) }
+    var acquired by remember(card) { mutableStateOf(prefs.getBoolean("acquired:$identity", false)) }
     var showEdit by remember { mutableStateOf(false) }
     val tier = card.tier.orEmpty().lowercase()
     val feeText = annualFee.lowercase()
@@ -328,6 +337,18 @@ private fun CreditCardItem(card: CreditCard, onSaved: () -> Unit = {}) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(card.name, style = MaterialTheme.typography.titleMedium, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
             Text(listOfNotNull(card.issuer, card.brand, card.tier).joinToString(" • ").ifBlank { "Emissor não informado" }, style = MaterialTheme.typography.bodySmall, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                TextButton(onClick = {
+                    favorite = !favorite
+                    prefs.edit().putBoolean("favorite:$identity", favorite).apply()
+                    onSaved()
+                }) { Text(if (favorite) "★ Favorito" else "☆ Favoritar", color = if (favorite) androidx.compose.ui.graphics.Color(0xFFFFB300) else MaterialTheme.colorScheme.primary) }
+                TextButton(onClick = {
+                    acquired = !acquired
+                    prefs.edit().putBoolean("acquired:$identity", acquired).apply()
+                    onSaved()
+                }) { Text(if (acquired) "✓ Adquirido" else "Marcar adquirido", color = if (acquired) androidx.compose.ui.graphics.Color(0xFF1B5E20) else MaterialTheme.colorScheme.primary) }
+            }
             Text("Anuidade: ${if (feeVerified) annualFee else "Não verificada (registro histórico: ${annualFee.ifBlank { "sem informação" }})"}", style = MaterialTheme.typography.bodyMedium, color = feeColor)
             if (feeCost.isNotBlank()) Text("Custo informado: $feeCost", style = MaterialTheme.typography.bodyMedium, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
             if (acquisition.isNotBlank()) Text("Como solicitar: $acquisition", style = MaterialTheme.typography.bodySmall, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
