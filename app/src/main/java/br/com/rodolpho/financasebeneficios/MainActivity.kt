@@ -20,6 +20,8 @@ import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -57,6 +59,7 @@ import br.com.rodolpho.financasebeneficios.domain.FixedIncomeInput
 import br.com.rodolpho.financasebeneficios.domain.FixedIncomeResult
 import br.com.rodolpho.financasebeneficios.domain.FixedIncomeType
 import br.com.rodolpho.financasebeneficios.domain.InputNumberParser
+import org.json.JSONObject
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -213,10 +216,19 @@ private fun CardsScreen(padding: PaddingValues) {
 
 @Composable
 private fun CreditCardItem(card: CreditCard) {
+    val context = LocalContext.current
+    val identity = listOf(card.name, card.issuer.orEmpty(), card.brand.orEmpty(), card.tier.orEmpty()).joinToString("|")
+    val prefs = remember { context.getSharedPreferences("card_overrides", android.content.Context.MODE_PRIVATE) }
+    val saved = remember(card) { runCatching { JSONObject(prefs.getString(identity, "{}") ?: "{}") }.getOrElse { JSONObject() } }
+    var annualFee by remember(card) { mutableStateOf(saved.optString("annualFee", card.annualFee.orEmpty())) }
+    var feeCost by remember(card) { mutableStateOf(saved.optString("feeCost", card.feeCost.orEmpty())) }
+    var acquisition by remember(card) { mutableStateOf(saved.optString("acquisition", card.acquisition.orEmpty())) }
+    var feeWaiver by remember(card) { mutableStateOf(saved.optString("feeWaiver", card.feeWaiver.orEmpty())) }
+    var showEdit by remember { mutableStateOf(false) }
     val tier = card.tier.orEmpty().lowercase()
-    val feeText = card.annualFee.orEmpty().lowercase()
+    val feeText = annualFee.lowercase()
     val feeColor = when {
-        !card.feeWaiver.isNullOrBlank() -> androidx.compose.ui.graphics.Color(0xFF8A5A00)
+        feeWaiver.isNotBlank() -> androidx.compose.ui.graphics.Color(0xFF8A5A00)
         feeText.contains("não") || feeText.contains("isenta") -> androidx.compose.ui.graphics.Color(0xFF1B5E20)
         else -> androidx.compose.ui.graphics.Color(0xFFB3261E)
     }
@@ -230,13 +242,35 @@ private fun CreditCardItem(card: CreditCard) {
     Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = tierColor)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(card.name, style = MaterialTheme.typography.titleMedium, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
-            Text(listOfNotNull(card.issuer, card.brand, card.tier).joinToString(" • ").ifBlank { "Emissor não informado" },
-                style = MaterialTheme.typography.bodySmall, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
-            Text("Anuidade: ${card.annualFee ?: "Não informado"}", style = MaterialTheme.typography.bodyMedium, color = feeColor)
-            card.feeCost?.let { Text("Custo informado: $it", style = MaterialTheme.typography.bodyMedium, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface) }
-            card.acquisition?.let { Text("Como solicitar: $it", style = MaterialTheme.typography.bodySmall, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface) }
-            card.feeWaiver?.let { Text("Como obter isenção: $it", style = MaterialTheme.typography.bodySmall, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface) }
+            Text(listOfNotNull(card.issuer, card.brand, card.tier).joinToString(" • ").ifBlank { "Emissor não informado" }, style = MaterialTheme.typography.bodySmall, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
+            Text("Anuidade: $annualFee", style = MaterialTheme.typography.bodyMedium, color = feeColor)
+            if (feeCost.isNotBlank()) Text("Custo informado: $feeCost", style = MaterialTheme.typography.bodyMedium, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
+            if (acquisition.isNotBlank()) Text("Como solicitar: $acquisition", style = MaterialTheme.typography.bodySmall, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
+            if (feeWaiver.isNotBlank()) Text("Como obter isenção: $feeWaiver", style = MaterialTheme.typography.bodySmall, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
+            TextButton(onClick = { showEdit = true }) { Text("Editar informações") }
         }
+    }
+    if (showEdit) {
+        var editFee by remember { mutableStateOf(annualFee) }
+        var editCost by remember { mutableStateOf(feeCost) }
+        var editAcquisition by remember { mutableStateOf(acquisition) }
+        var editWaiver by remember { mutableStateOf(feeWaiver) }
+        AlertDialog(
+            onDismissRequest = { showEdit = false },
+            title = { Text("Editar ${card.name}") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(editFee, { editFee = it }, label = { Text("Situação da anuidade") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(editCost, { editCost = it }, label = { Text("Valor da anuidade") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(editAcquisition, { editAcquisition = it }, label = { Text("Como solicitar") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(editWaiver, { editWaiver = it }, label = { Text("Condições de isenção") }, modifier = Modifier.fillMaxWidth())
+            } },
+            confirmButton = { TextButton(onClick = {
+                annualFee = editFee; feeCost = editCost; acquisition = editAcquisition; feeWaiver = editWaiver
+                prefs.edit().putString(identity, JSONObject().put("annualFee", annualFee).put("feeCost", feeCost).put("acquisition", acquisition).put("feeWaiver", feeWaiver).toString()).apply()
+                showEdit = false
+            }) { Text("Salvar") } },
+            dismissButton = { TextButton(onClick = { showEdit = false }) { Text("Cancelar") } }
+        )
     }
 }
 
