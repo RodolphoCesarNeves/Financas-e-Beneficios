@@ -61,6 +61,10 @@ import br.com.rodolpho.financasebeneficios.domain.FixedIncomeInput
 import br.com.rodolpho.financasebeneficios.domain.FixedIncomeResult
 import br.com.rodolpho.financasebeneficios.domain.FixedIncomeType
 import br.com.rodolpho.financasebeneficios.domain.InputNumberParser
+import br.com.rodolpho.financasebeneficios.domain.InvestmentComparisonCalculator
+import br.com.rodolpho.financasebeneficios.domain.InvestmentComparisonInput
+import br.com.rodolpho.financasebeneficios.domain.InvestmentComparisonResult
+import br.com.rodolpho.financasebeneficios.domain.InvestmentIndexer
 import org.json.JSONObject
 import java.text.NumberFormat
 import java.util.Locale
@@ -372,22 +376,26 @@ private fun CreditCardItem(card: CreditCard, onSaved: () -> Unit = {}) {
 private fun SimulatorScreen(padding: PaddingValues) {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("finance_indicators", android.content.Context.MODE_PRIVATE) }
-    val refresh by WorkManager.getInstance(context)
-        .getWorkInfosForUniqueWorkLiveData("economic-indicators-daily-refresh").observeAsState()
-    val initial by WorkManager.getInstance(context)
-        .getWorkInfosForUniqueWorkLiveData("economic-indicators-initial-refresh").observeAsState()
+    val refresh by WorkManager.getInstance(context).getWorkInfosForUniqueWorkLiveData("economic-indicators-daily-refresh").observeAsState()
+    val initial by WorkManager.getInstance(context).getWorkInfosForUniqueWorkLiveData("economic-indicators-initial-refresh").observeAsState()
     val revision = refresh?.firstOrNull()?.state to initial?.firstOrNull()?.state
-    val cdiAnnual = remember(revision) { prefs.getString("cdi_annual_value", null)?.toDoubleOrNull() }
-    val ipca = remember(revision) { prefs.getString("ipca_12m_value", null)?.toDoubleOrNull() }
+    val cdiStored = remember(revision) { prefs.getString("cdi_annual_value", null)?.toDoubleOrNull() }
+    val ipcaStored = remember(revision) { prefs.getString("ipca_12m_value", null)?.toDoubleOrNull() }
+    val cdiAnnual = cdiStored ?: prefs.getString("selic_value", null)?.toDoubleOrNull() ?: 10.0
+    val ipcaAnnual = ipcaStored ?: 4.5
     val cdiDate = prefs.getString("cdi_date", null)
     val ipcaDate = prefs.getString("ipca_date", null)
+    val lastUpdate = prefs.getLong("last_successful_update", 0L)
+    var compareAll by remember { mutableStateOf(false) }
+    var indexer by remember { mutableStateOf(InvestmentIndexer.CDI) }
     var type by remember { mutableStateOf(FixedIncomeType.CDB) }
     var principal by remember { mutableStateOf("10000") }
-    var cdiPercent by remember { mutableStateOf("100") }
+    var rate by remember { mutableStateOf("100") }
     var months by remember { mutableStateOf("12") }
-    var inflation by remember(ipca) { mutableStateOf("%.2f".format(Locale.US, ipca ?: 4.5)) }
+    var inflation by remember(ipcaStored) { mutableStateOf("%.2f".format(Locale.US, ipcaAnnual)) }
     var error by remember { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf<FixedIncomeResult?>(null) }
+    var comparison by remember { mutableStateOf<InvestmentComparisonResult?>(null) }
     val currency = NumberFormat.getCurrencyInstance(Locale("pt", "BR"))
     val taxPercent = months.toIntOrNull()?.takeIf { it > 0 }?.let { FixedIncomeCalculator.incomeTaxPercent(type, it) } ?: 0.0
     val typeColor = when (type) {
@@ -397,6 +405,7 @@ private fun SimulatorScreen(padding: PaddingValues) {
         FixedIncomeType.TESOURO_DIRETO -> androidx.compose.ui.graphics.Color(0xFFE9DDF8)
         FixedIncomeType.POUPANCA -> androidx.compose.ui.graphics.Color(0xFFFFE0E0)
     }
+    fun clearResults() { result = null; comparison = null; error = null }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
@@ -404,60 +413,125 @@ private fun SimulatorScreen(padding: PaddingValues) {
         contentPadding = PaddingValues(bottom = 24.dp)
     ) {
         item { Text("Simulador de investimentos", style = MaterialTheme.typography.headlineSmall) }
-        item { Text("Rentabilidade projetada com base no CDI atualizado e no percentual contratado.", style = MaterialTheme.typography.bodyMedium) }
+        item { Text("Simule uma modalidade ou compare todas pelo rendimento líquido estimado.", style = MaterialTheme.typography.bodyMedium) }
         item {
-            Text("Tipo de investimento", style = MaterialTheme.typography.labelLarge)
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                FixedIncomeType.values().forEach { option ->
-                    FilterChip(selected = type == option, onClick = { type = option; result = null; error = null },
-                        label = { Text(option.label) })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !compareAll, onClick = { compareAll = false; clearResults() }, label = { Text("Individual") })
+                FilterChip(selected = compareAll, onClick = { compareAll = true; clearResults() }, label = { Text("Todos / Comparar") })
+            }
+        }
+        if (!compareAll) {
+            item {
+                Text("Tipo de investimento", style = MaterialTheme.typography.labelLarge)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FixedIncomeType.values().forEach { option ->
+                        FilterChip(selected = type == option, onClick = { type = option; clearResults() }, label = { Text(option.label) })
+                    }
+                }
+            }
+        }
+        item { OutlinedTextField(principal, { principal = it; clearResults() }, label = { Text("Valor aplicado (R$)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
+        item {
+            Text("Indexador / remuneração", style = MaterialTheme.typography.labelLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                InvestmentIndexer.values().forEach { option ->
+                    FilterChip(selected = indexer == option, onClick = {
+                        indexer = option
+                        rate = when(option) { InvestmentIndexer.CDI -> "100"; InvestmentIndexer.IPCA -> "6"; InvestmentIndexer.PREFIXADO -> "12.5" }
+                        clearResults()
+                    }, label = { Text(option.label) })
                 }
             }
         }
         item {
-            OutlinedTextField(principal, { principal = it; result = null }, label = { Text("Valor aplicado (R$)") },
-                modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(rate, { rate = it; clearResults() }, label = {
+                Text(when(indexer) {
+                    InvestmentIndexer.CDI -> "Percentual do CDI (%)"
+                    InvestmentIndexer.IPCA -> "Taxa real acima do IPCA (% a.a.)"
+                    InvestmentIndexer.PREFIXADO -> "Taxa prefixada (% a.a.)"
+                })
+            }, supportingText = { Text(when(indexer) {
+                InvestmentIndexer.CDI -> "Ex.: 90, 100, 105 ou 110 para % do CDI"
+                InvestmentIndexer.IPCA -> "Ex.: IPCA + 6% ao ano"
+                InvestmentIndexer.PREFIXADO -> "Ex.: 12,5% ao ano"
+            }) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         }
         item {
-            OutlinedTextField(cdiPercent, { cdiPercent = it; result = null }, label = { Text("Rentabilidade contratada (% do CDI)") },
-                supportingText = { Text("Ex.: 90%, 100%, 105% ou 110% do CDI") },
-                modifier = Modifier.fillMaxWidth(), singleLine = true)
-        }
-        item {
-            Text("CDI anual de referência: ${cdiAnnual?.let { "%.2f%%".format(Locale("pt", "BR"), it) } ?: "estimativa provisória baseada na Selic/10% a.a."} • consulta: ${cdiDate ?: "—"}",
+            Text("CDI anual de referência: ${"%.2f%%".format(Locale("pt", "BR"), cdiAnnual)} ${if (cdiStored == null) "(provisório)" else "(BCB)"} • consulta: ${cdiDate ?: "—"}",
                 style = MaterialTheme.typography.bodySmall)
         }
+        item { OutlinedTextField(months, { months = it; clearResults() }, label = { Text("Prazo do investimento (meses)") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item {
-            OutlinedTextField(months, { months = it; result = null }, label = { Text("Prazo do investimento (meses)") },
+            OutlinedTextField(inflation, { inflation = it; clearResults() }, label = { Text("Inflação anual estimada (%)") },
+                supportingText = { Text("IPCA 12 meses: ${"%.2f%%".format(Locale("pt", "BR"), ipcaAnnual)} ${if (ipcaStored == null) "(provisório)" else "(BCB)"} • referência: ${ipcaDate ?: "—"}") },
                 modifier = Modifier.fillMaxWidth(), singleLine = true)
         }
-        item {
-            OutlinedTextField(inflation, { inflation = it; result = null }, label = { Text("Inflação anual estimada (%)") },
-                supportingText = { Text("IPCA acumulado em 12 meses: ${ipca?.let { "%.2f%%".format(Locale("pt", "BR"), it) } ?: "estimativa provisória de 4,5% a.a."} • referência: ${ipcaDate ?: "—"}") },
-                modifier = Modifier.fillMaxWidth(), singleLine = true)
-        }
-        item { InfoCard("Imposto de renda estimado", "${"%.1f".format(Locale("pt", "BR"), taxPercent)}% • calculado automaticamente pelo tipo de investimento e prazo informado.") }
+        if (!compareAll) item { InfoCard("Imposto de renda estimado", "${"%.1f".format(Locale("pt", "BR"), taxPercent)}% • conforme tipo e prazo.") }
         item {
             Button(onClick = {
                 try {
-                    val referenceCdi = cdiAnnual ?: prefs.getString("selic_value", null)?.toDoubleOrNull() ?: 10.0
-                    require(referenceCdi >= 0.0) { "CDI de referência inválido." }
-                    result = FixedIncomeCalculator.calculate(
-                        FixedIncomeInput(type, InputNumberParser.parse(principal), InputNumberParser.parse(cdiPercent),
-                            referenceCdi, months.trim().toInt(), InputNumberParser.parse(inflation))
-                    )
+                    val amount = InputNumberParser.parse(principal)
+                    val term = months.trim().toInt()
+                    val rateValue = InputNumberParser.parse(rate)
+                    val inflationValue = InputNumberParser.parse(inflation)
+                    if (compareAll) {
+                        comparison = InvestmentComparisonCalculator.calculate(
+                            InvestmentComparisonInput(amount, term, indexer, rateValue, cdiAnnual, inflationValue),
+                            updatedAt = lastUpdate.takeIf { it > 0L }
+                        )
+                        result = null
+                    } else {
+                        val annualRate = when(indexer) {
+                            InvestmentIndexer.CDI -> cdiAnnual * rateValue / 100.0
+                            InvestmentIndexer.IPCA -> ((1.0 + inflationValue / 100.0) * (1.0 + rateValue / 100.0) - 1.0) * 100.0
+                            InvestmentIndexer.PREFIXADO -> rateValue
+                        }
+                        result = FixedIncomeCalculator.calculate(FixedIncomeInput(type, amount, 100.0, annualRate, term, inflationValue))
+                        comparison = null
+                    }
                     error = null
                 } catch (exception: Exception) {
                     error = exception.message ?: "Confira os valores informados."
-                    result = null
+                    result = null; comparison = null
                 }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Calcular investimento") }
+            }, modifier = Modifier.fillMaxWidth()) { Text(if (compareAll) "Comparar investimentos" else "Calcular investimento") }
         }
         if (error != null) item { Text(error!!, color = MaterialTheme.colorScheme.error) }
+        comparison?.let { comp ->
+            item {
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xFFDDF3E4))) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Maior rendimento líquido: ${comp.best.type.label}", style = MaterialTheme.typography.titleMedium)
+                        Text("Montante líquido: ${currency.format(comp.best.result.netAmount)}")
+                        Text("Diferença para a opção menos rentável: ${currency.format(comp.differenceAmount)} (${"%.2f%%".format(Locale("pt", "BR"), comp.differencePercent)})")
+                        Text("Taxa equivalente de CDB: ${"%.2f%% a.a.".format(Locale("pt", "BR"), comp.cdbEquivalentPercent)}")
+                    }
+                }
+            }
+            item { Text("Comparativo por rendimento líquido", style = MaterialTheme.typography.titleMedium) }
+            items(comp.options) { option ->
+                val rank = comp.options.indexOf(option)
+                val bg = when {
+                    rank == 0 -> androidx.compose.ui.graphics.Color(0xFFDDF3E4)
+                    rank == comp.options.lastIndex -> androidx.compose.ui.graphics.Color(0xFFFFE0E0)
+                    else -> androidx.compose.ui.graphics.Color(0xFFFFF1C2)
+                }
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = bg)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("${rank + 1}º • ${option.type.label}", style = MaterialTheme.typography.titleMedium)
+                        Text("Montante líquido: ${currency.format(option.result.netAmount)}")
+                        Text("Rendimento líquido: ${currency.format(option.result.netProfit)}")
+                        Text("IR: ${currency.format(option.result.incomeTax)} • IOF: ${currency.format(option.result.iof)}")
+                        Text("Taxa bruta equivalente: ${"%.2f%% a.a.".format(Locale("pt", "BR"), option.annualRatePercent)}")
+                    }
+                }
+            }
+            item { Text("Atualizado em: ${comp.updatedAt?.let { java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it)) } ?: "sem sincronização concluída; valores de referência provisórios"}", style = MaterialTheme.typography.bodySmall) }
+        }
         result?.let { value ->
             item { Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = typeColor)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Premissas: ${type.label} • ${"%.1f".format(Locale("pt", "BR"), cdiPercent.toDoubleOrNull() ?: 0.0)}% do CDI • $months meses")
+                    Text("Premissas: ${type.label} • ${indexer.label} • $months meses")
                     Text("Taxa anual equivalente: ${"%.2f%%".format(Locale("pt", "BR"), value.annualRatePercent)}")
                 }
             } }
@@ -474,7 +548,7 @@ private fun SimulatorScreen(padding: PaddingValues) {
             item { InfoCard("Rentabilidade líquida real mensal (após inflação)", "${"%.4f%%".format(Locale("pt", "BR"), value.realNetMonthlyReturnPercent)}") }
         }
         item {
-            Text("Estimativa: CDI diário convertido em taxa anual efetiva e projetado por meses; aportes adicionais não estão incluídos. Médias diárias usam 30 dias por mês. IR segue a tabela regressiva simplificada para CDB/Tesouro; LCI/LCA e poupança são tratadas como isentas nesta versão. Tesouro, poupança, custos, carência e liquidez possuem regras próprias. A rentabilidade real é calculada por composição após inflação. Não representa oferta nem garantia de rendimento.",
+            Text("Estimativas comparativas: taxas de referência são aplicadas às cinco modalidades para ilustrar o efeito tributário; não são ofertas de mercado. CDI é anualizado e projetado por meses. A simulação de Tesouro e poupança é simplificada e não contempla taxas, marcação a mercado, regras específicas ou liquidez. Valores provisórios são identificados e não substituem taxas oficiais atualizadas.",
                 style = MaterialTheme.typography.bodySmall)
         }
     }
