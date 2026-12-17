@@ -6,7 +6,11 @@ data class CreditCard(
     val brand: String?,
     val tier: String?,
     val annualFee: String?,
-    val feeCost: String?
+    val feeCost: String?,
+    val acquisition: String? = null,
+    val feeWaiver: String? = null,
+    val sourceUrl: String? = null,
+    val checkedOn: String? = null
 )
 
 object CardCatalog {
