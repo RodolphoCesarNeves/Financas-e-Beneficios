@@ -202,54 +202,52 @@ private fun CardsScreen(padding: PaddingValues) {
         CardCatalog.filter(displayedCards, query = query, brand = selectedBrand, issuer = selectedIssuer, tier = selectedTier, feeStatus = selectedFeeStatus)
     }
 
-    Column(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Catálogo de cartões", style = MaterialTheme.typography.headlineSmall)
-        Text("${cards.size} registros importados da planilha", style = MaterialTheme.typography.bodySmall)
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            label = { Text("Buscar cartão, banco, bandeira ou categoria") },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true
-        )
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = selectedBrand == null, onClick = { selectedBrand = null }, label = { Text("Todas") })
-            brands.forEach { brand ->
-                FilterChip(selected = selectedBrand == brand, onClick = {
-                    selectedBrand = if (selectedBrand == brand) null else brand
-                }, label = { Text(brand) })
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(top = 16.dp, bottom = 24.dp)
+    ) {
+        item { Text("Catálogo de cartões", style = MaterialTheme.typography.headlineSmall) }
+        item { Text("${cards.size} registros • ${filtered.size} resultado(s)", style = MaterialTheme.typography.bodySmall) }
+        item {
+            OutlinedTextField(query, { query = it }, label = { Text("Buscar cartão, banco, bandeira ou categoria") },
+                modifier = Modifier.fillMaxWidth(), singleLine = true)
+        }
+        item {
+            Text("Bandeira", style = MaterialTheme.typography.labelLarge)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = selectedBrand == null, onClick = { selectedBrand = null }, label = { Text("Todas") })
+                brands.forEach { brand -> FilterChip(selected = selectedBrand == brand, onClick = { selectedBrand = if (selectedBrand == brand) null else brand }, label = { Text(brand) }) }
             }
         }
-        Text("Categoria do cartão", style = MaterialTheme.typography.labelLarge)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = selectedTier == null, onClick = { selectedTier = null }, label = { Text("Todas") })
-            tiers.forEach { tier -> FilterChip(selected = selectedTier == tier, onClick = { selectedTier = if (selectedTier == tier) null else tier }, label = { Text(tier) }) }
-        }
-        Text("Situação da anuidade", style = MaterialTheme.typography.labelLarge)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Sem anuidade", "Com anuidade", "Com possibilidade de isenção", "Não informado").forEach { status ->
-                FilterChip(selected = selectedFeeStatus == status, onClick = { selectedFeeStatus = if (selectedFeeStatus == status) null else status }, label = { Text(status) })
+        item {
+            Text("Categoria do cartão", style = MaterialTheme.typography.labelLarge)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = selectedTier == null, onClick = { selectedTier = null }, label = { Text("Todas") })
+                tiers.forEach { tier -> FilterChip(selected = selectedTier == tier, onClick = { selectedTier = if (selectedTier == tier) null else tier }, label = { Text(tier) }) }
             }
         }
-        Text("Banco ou emissor", style = MaterialTheme.typography.labelLarge)
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = selectedIssuer == null, onClick = { selectedIssuer = null }, label = { Text("Todos") })
-            issuers.forEach { issuer -> FilterChip(selected = selectedIssuer == issuer, onClick = { selectedIssuer = if (selectedIssuer == issuer) null else issuer }, label = { Text(issuer) }) }
-        }
-        Text("${filtered.size} resultado(s)", style = MaterialTheme.typography.labelMedium)
-        if (cards.isEmpty()) {
-            Text("Não foi possível carregar a base local de cartões.", color = MaterialTheme.colorScheme.error)
-        } else if (filtered.isEmpty()) {
-            Text("Nenhum cartão encontrado. Altere a busca ou o filtro.")
-        } else {
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(filtered) { card -> CreditCardItem(card) { overridesRevision++ } }
+        item {
+            Text("Situação da anuidade", style = MaterialTheme.typography.labelLarge)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("Sem anuidade", "Com anuidade", "Com possibilidade de isenção", "Não informado").forEach { status ->
+                    FilterChip(selected = selectedFeeStatus == status, onClick = { selectedFeeStatus = if (selectedFeeStatus == status) null else status }, label = { Text(status) })
+                }
             }
         }
-        Text(
-            "Fonte: planilha Cartões e Investimentos (15/12/2026). Os dados podem estar desatualizados; confirme anuidade e condições diretamente com o emissor.",
-            style = MaterialTheme.typography.bodySmall
-        )
+        item {
+            Text("Banco ou emissor", style = MaterialTheme.typography.labelLarge)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = selectedIssuer == null, onClick = { selectedIssuer = null }, label = { Text("Todos") })
+                issuers.forEach { issuer -> FilterChip(selected = selectedIssuer == issuer, onClick = { selectedIssuer = if (selectedIssuer == issuer) null else issuer }, label = { Text(issuer) }) }
+            }
+        }
+        if (cards.isEmpty()) item { Text("Não foi possível carregar a base local de cartões.", color = MaterialTheme.colorScheme.error) }
+        else if (filtered.isEmpty()) item { Text("Nenhum cartão encontrado. Altere a busca ou o filtro.") }
+        else items(filtered, key = { listOf(it.name, it.issuer, it.brand, it.tier).joinToString("|") }) {
+            CreditCardItem(it) { overridesRevision++ }
+        }
+        item { Text("Fonte: planilha Cartões e Investimentos (15/12/2026). Dados históricos; confirme anuidade e condições diretamente com o emissor.", style = MaterialTheme.typography.bodySmall) }
     }
 }
 
