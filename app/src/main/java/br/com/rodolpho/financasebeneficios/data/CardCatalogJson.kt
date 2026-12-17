@@ -14,7 +14,7 @@ object CardCatalogJson {
                 add(CreditCard(name, item.stringOrNull("issuer"), item.stringOrNull("brand"),
                     item.stringOrNull("tier"), item.stringOrNull("annualFee"), item.stringOrNull("feeCost"),
                     item.stringOrNull("acquisition"), item.stringOrNull("feeWaiver"),
-                    item.stringOrNull("sourceUrl"), item.stringOrNull("checkedOn")))
+                    item.stringOrNull("sourceUrl"), item.stringOrNull("checkedOn"), item.stringOrNull("benefitsSummary"), item.stringOrNull("loungeVisits")))
             }
         }
     }
