@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -37,7 +38,7 @@ import java.text.NumberFormat
 import java.util.Locale
 
 @Composable
-fun FeeWaiverGoalTrackerScreen() {
+fun FeeWaiverGoalTrackerScreen(padding: PaddingValues) {
     val context = LocalContext.current
     val preferences = remember(context) {
         context.getSharedPreferences("fee_waiver_goals", Context.MODE_PRIVATE)
@@ -50,7 +51,7 @@ fun FeeWaiverGoalTrackerScreen() {
     val currency = remember { NumberFormat.getCurrencyInstance(Locale("pt", "BR")) }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(16.dp),
+        modifier = Modifier.fillMaxSize().padding(padding).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item { Text("Metas de isenção de anuidade", style = MaterialTheme.typography.headlineSmall) }
