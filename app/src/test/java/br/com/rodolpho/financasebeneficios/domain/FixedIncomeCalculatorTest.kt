@@ -48,6 +48,13 @@ class FixedIncomeCalculatorTest {
         assertEquals(0.0, result.incomeTax, 0.0)
     }
 
+    @Test fun savingsUsesItsOwnMonthlyRateRegardlessOfCdiPercentage() {
+        val lowCdiPercent = FixedIncomeCalculator.calculate(input(FixedIncomeType.POUPANCA, 12, 10.0))
+        val highCdiPercent = FixedIncomeCalculator.calculate(input(FixedIncomeType.POUPANCA, 12, 150.0))
+        assertEquals(lowCdiPercent.netAmount, highCdiPercent.netAmount, 0.000001)
+        assertEquals(6.167781186, lowCdiPercent.annualRatePercent, 0.00001)
+    }
+
     @Test fun rejectsInvalidInputs() {
         assertThrows(IllegalArgumentException::class.java) {
             FixedIncomeCalculator.calculate(input(FixedIncomeType.CDB, 0))
