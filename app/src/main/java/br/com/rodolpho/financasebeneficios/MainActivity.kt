@@ -497,7 +497,12 @@ private fun BenefitsScreen(padding: PaddingValues) {
             item { Text("Nenhum benefício encontrado para os filtros selecionados.") }
         } else {
             items(filtered) { benefit ->
-                Card(Modifier.fillMaxWidth()) {
+                val benefitColor = when (benefit.brand) {
+                    "Visa" -> androidx.compose.ui.graphics.Color(0xFFDCEBFF)
+                    "Mastercard" -> androidx.compose.ui.graphics.Color(0xFFFFE2D9)
+                    else -> androidx.compose.ui.graphics.Color(0xFFDDF3E4)
+                }
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = benefitColor)) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(benefit.name, style = MaterialTheme.typography.titleMedium)
                         Text("${benefit.brand} • ${benefit.category}", style = MaterialTheme.typography.labelMedium)
