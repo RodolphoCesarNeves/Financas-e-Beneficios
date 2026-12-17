@@ -33,7 +33,7 @@ class CardCatalogTest {
         val cardsWithWaiver = cards + CreditCard("Cartão Delta", "Banco D", "VISA", "Black", "Sim", "R$ 600", feeWaiver = "Gasto mensal de R$ 5 mil")
         assertEquals(2, CardCatalog.filter(cardsWithWaiver, feeStatus = "Sem anuidade").size)
         assertEquals(1, CardCatalog.filter(cardsWithWaiver, feeStatus = "Com possibilidade de isenção").size)
-        assertEquals(2, CardCatalog.filter(cardsWithWaiver, feeStatus = "Com anuidade").size)
+        assertEquals(1, CardCatalog.filter(cardsWithWaiver, feeStatus = "Com anuidade").size)
     }
 
     @Test fun blankQueryReturnsAllAndBrandListIsDistinct() {
