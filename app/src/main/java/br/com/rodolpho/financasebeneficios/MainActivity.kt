@@ -190,7 +190,10 @@ private fun CardsScreen(padding: PaddingValues) {
             CardCatalogJson.parse(json.toString())
         }.getOrElse { emptyList() }
     }
-    val cards = builtInCards + customCards
+    val cards = (builtInCards + customCards).filterNot { card ->
+        val id = listOf(card.name, card.issuer.orEmpty(), card.brand.orEmpty(), card.tier.orEmpty()).joinToString("|")
+        prefs.getBoolean("deleted:$id", false)
+    }
     var query by remember { mutableStateOf("") }
     var selectedBrand by remember { mutableStateOf<String?>(null) }
     var selectedTier by remember { mutableStateOf<String?>(null) }
@@ -221,6 +224,12 @@ private fun CardsScreen(padding: PaddingValues) {
     ) {
         item { Text("Catálogo de cartões", style = MaterialTheme.typography.headlineSmall) }
         item { Text("${cards.size} registros • ${filtered.size} resultado(s)", style = MaterialTheme.typography.bodySmall) }
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = favoriteOnly, onClick = { favoriteOnly = !favoriteOnly }, label = { Text("★ Favoritos") })
+                FilterChip(selected = acquiredOnly, onClick = { acquiredOnly = !acquiredOnly }, label = { Text("✓ Adquiridos") })
+            }
+        }
         item { Button(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) { Text("Adicionar cartão") } }
         item { OutlinedTextField(query, { query = it }, label = { Text("Buscar cartão, banco, bandeira ou categoria") }, modifier = Modifier.fillMaxWidth(), singleLine = true) }
         item {
@@ -254,7 +263,39 @@ private fun CardsScreen(padding: PaddingValues) {
         }
         if (filtered.isEmpty()) item { Text("Nenhum cartão encontrado. Altere a busca ou cadastre um cartão.") }
         else items(filtered, key = { listOf(it.name, it.issuer, it.brand, it.tier).joinToString("|") }) {
-            CreditCardItem(it) { revision++ }
+            val card = it
+            CreditCardItem(card, onSaved = { revision++ }, onDelete = {
+                val id = listOf(card.name, card.issuer.orEmpty(), card.brand.orEmpty(), card.tier.orEmpty()).joinToString("|")
+                val customRoot = runCatching { JSONObject(prefs.getString("custom_cards", "{\\"cards\\":[]}") ?: "{\\"cards\\":[]}") }.getOrElse { JSONObject().put("cards", org.json.JSONArray()) }
+                val customArray = customRoot.optJSONArray("cards") ?: org.json.JSONArray()
+                val isCustom = customCards.any { c -> listOf(c.name, c.issuer.orEmpty(), c.brand.orEmpty(), c.tier.orEmpty()).joinToString("|") == id }
+                if (isCustom) {
+                    val kept = org.json.JSONArray()
+                    for (index in 0 until customArray.length()) {
+                        val obj = customArray.optJSONObject(index) ?: continue
+                        val objId = listOf(obj.optString("name"), obj.optString("issuer"), obj.optString("brand"), obj.optString("tier")).joinToString("|")
+                        if (objId != id) kept.put(obj)
+                    }
+                    customRoot.put("cards", kept)
+                    prefs.edit().putString("custom_cards", customRoot.toString()).apply()
+                } else prefs.edit().putBoolean("deleted:$id", true).apply()
+                revision++
+            })
+        }
+        if (acquiredOnly) item {
+            val acquiredCards = filtered.filter { card ->
+                val id = listOf(card.name, card.issuer.orEmpty(), card.brand.orEmpty(), card.tier.orEmpty()).joinToString("|")
+                prefs.getBoolean("acquired:$id", false)
+            }
+            val loungeTotal = acquiredCards.sumOf { card -> Regex("\\d+").find(card.loungeVisits.orEmpty())?.value?.toIntOrNull() ?: 0 }
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Resumo dos cartões adquiridos", style = MaterialTheme.typography.titleMedium)
+                    Text("Cartões adquiridos: ${acquiredCards.size}")
+                    Text("Total de acessos a salas VIP informados: $loungeTotal")
+                    Text("A soma considera o primeiro número de cada campo de salas VIP; confirme regras de convidados, períodos e limites com cada emissor.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
         }
         item { Text("Benefícios e condições devem ser confirmados com o emissor. Registros históricos não são confirmação de oferta atual.", style = MaterialTheme.typography.bodySmall) }
     }
@@ -311,7 +352,7 @@ private fun CardsScreen(padding: PaddingValues) {
 }
 
 @Composable
-private fun CreditCardItem(card: CreditCard, onSaved: () -> Unit = {}) {
+private fun CreditCardItem(card: CreditCard, onSaved: () -> Unit = {}, onDelete: () -> Unit = {}) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val identity = listOf(card.name, card.issuer.orEmpty(), card.brand.orEmpty(), card.tier.orEmpty()).joinToString("|")
@@ -326,6 +367,7 @@ private fun CreditCardItem(card: CreditCard, onSaved: () -> Unit = {}) {
     var favorite by remember(card) { mutableStateOf(prefs.getBoolean("favorite:$identity", false)) }
     var acquired by remember(card) { mutableStateOf(prefs.getBoolean("acquired:$identity", false)) }
     var showEdit by remember { mutableStateOf(false) }
+    var showDelete by remember { mutableStateOf(false) }
     val tier = card.tier.orEmpty().lowercase()
     val feeText = annualFee.lowercase()
     val feeVerified = !card.sourceUrl.isNullOrBlank() && !card.checkedOn.isNullOrBlank()
@@ -363,9 +405,21 @@ private fun CreditCardItem(card: CreditCard, onSaved: () -> Unit = {}) {
             if (feeWaiver.isNotBlank()) Text("Como obter isenção: $feeWaiver", style = MaterialTheme.typography.bodySmall, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
             if (loungeVisits.isNotBlank()) Text("Salas VIP: $loungeVisits", style = MaterialTheme.typography.bodyMedium, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
             if (benefitsSummary.isNotBlank()) Text("Outros benefícios: $benefitsSummary", style = MaterialTheme.typography.bodySmall, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
-            TextButton(onClick = { showEdit = true }) { Text("Editar informações") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { showEdit = true }) { Text("Editar informações") }
+                TextButton(onClick = { showDelete = true }) { Text("Excluir registro", color = MaterialTheme.colorScheme.error) }
+            }
             TextButton(onClick = { uriHandler.openUri(card.sourceUrl?.takeIf { it.startsWith("https://") } ?: ("https://www.google.com/search?q=" + android.net.Uri.encode("${card.name} ${card.issuer.orEmpty()} cartão anuidade oficial"))) }) { Text("Consultar fonte / pesquisar atualização") }
         }
+    }
+    if (showDelete) {
+        AlertDialog(
+            onDismissRequest = { showDelete = false },
+            title = { Text("Excluir ${card.name}?") },
+            text = { Text("O registro será removido desta lista neste dispositivo. Favorito, status de adquirido e demais registros de outros cartões serão preservados.") },
+            confirmButton = { TextButton(onClick = { showDelete = false; onDelete() }) { Text("Excluir") } },
+            dismissButton = { TextButton(onClick = { showDelete = false }) { Text("Cancelar") } }
+        )
     }
     if (showEdit) {
         var editFee by remember { mutableStateOf(annualFee) }
