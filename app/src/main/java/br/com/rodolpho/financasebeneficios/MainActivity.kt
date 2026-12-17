@@ -113,7 +113,7 @@ private fun FinanceBenefitsApp() {
                 1 -> CardsScreen(padding)
                 2 -> SimulatorScreen(padding)
                 3 -> BenefitsScreen(padding)
-                else -> FeeWaiverGoalTrackerScreen()
+                else -> FeeWaiverGoalTrackerScreen(padding)
             }
         }
     }
