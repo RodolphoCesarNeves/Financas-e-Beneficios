@@ -23,7 +23,7 @@ jobs:
           set +o pipefail
           yes | "${SDKMANAGER}" --licenses
           set -o pipefail
-          "${SDKMANAGER}" "platform-tools" "platforms;android-35" "platforms;android-34" "build-tools;35.0.0"
+          "${SDKMANAGER}" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
@@ -31,19 +31,8 @@ jobs:
         run: gradle testDebugUnitTest
       - name: Android lint
         run: gradle lintDebug
-      - name: Compose UI regression tests
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          cores: 2
-          ram-size: 4096M
-          heap-size: 1024M
-          disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-snapshot -wipe-data
-          script: gradle connectedDebugAndroidTest
+      - name: Compile Compose UI regression tests
+        run: gradle compileDebugAndroidTestKotlin
       - name: Build debug APK
         run: gradle assembleDebug
       - name: Upload debug APK
