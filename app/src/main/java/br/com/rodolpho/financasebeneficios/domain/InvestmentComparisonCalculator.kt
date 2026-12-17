@@ -59,21 +59,19 @@ object InvestmentComparisonCalculator {
         val worst = options.last()
         val difference = best.result.netAmount - worst.result.netAmount
         val cdbNet = options.first { it.type == FixedIncomeType.CDB }.result.netAmount
-        val cdbEquivalent = if (input.indexer == InvestmentIndexer.CDI && input.cdiAnnualPercent > 0.0) {
-            annualRate / input.cdiAnnualPercent * 100.0
-        } else {
-            // Equivalent gross annual CDB rate found by bisection against the best net amount.
-            var low = 0.0
-            var high = 1000.0
-            repeat(80) {
-                val mid = (low + high) / 2.0
-                val candidate = FixedIncomeCalculator.calculate(
-                    FixedIncomeInput(FixedIncomeType.CDB, input.principal, 100.0, mid, input.months, input.ipcaAnnualPercent)
-                ).netAmount
-                if (candidate < best.result.netAmount) low = mid else high = mid
-            }
-            high
+        // Equivalent gross annual CDB rate found by bisection against the best net amount.
+        // This must be solved for every indexer: the best option may be tax-exempt LCI/LCA,
+        // so the entered CDI percentage is not necessarily the CDB-equivalent percentage.
+        var low = 0.0
+        var high = 1000.0
+        repeat(100) {
+            val mid = (low + high) / 2.0
+            val candidate = FixedIncomeCalculator.calculate(
+                FixedIncomeInput(FixedIncomeType.CDB, input.principal, 100.0, mid, input.months, input.ipcaAnnualPercent)
+            ).netAmount
+            if (candidate < best.result.netAmount) low = mid else high = mid
         }
+        val cdbEquivalent = high
         return InvestmentComparisonResult(
             options, best, worst, difference,
             if (worst.result.netAmount > 0.0) difference / worst.result.netAmount * 100.0 else 0.0,
