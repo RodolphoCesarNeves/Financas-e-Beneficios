@@ -24,11 +24,12 @@ object CardCatalog {
             val matchesTier = tier.isNullOrBlank() || card.tier.equals(tier, ignoreCase = true)
             val fee = card.annualFee.orEmpty().lowercase()
             val hasWaiver = !card.feeWaiver.isNullOrBlank()
+            val feeVerified = !card.sourceUrl.isNullOrBlank() && !card.checkedOn.isNullOrBlank()
             val matchesFee = when (feeStatus) {
-                "Sem anuidade" -> fee.contains("não") || fee.contains("isenta")
-                "Com anuidade" -> fee.contains("sim") && !hasWaiver
-                "Com possibilidade de isenção" -> fee.contains("sim") && hasWaiver
-                "Não informado" -> fee.isBlank() || fee.contains("não informado") || fee.contains("depende")
+                "Sem anuidade" -> feeVerified && (fee.contains("não") || fee.contains("isenta"))
+                "Com anuidade" -> feeVerified && fee.contains("sim") && !hasWaiver
+                "Com possibilidade de isenção" -> feeVerified && fee.contains("sim") && hasWaiver
+                "Não informado" -> !feeVerified || fee.isBlank() || fee.contains("não informado") || fee.contains("depende")
                 else -> true
             }
             matchesQuery && matchesBrand && matchesIssuer && matchesTier && matchesFee
