@@ -31,6 +31,15 @@ A aba `Cartões` possui 64 registros preenchidos na versão recebida. A planilha
 
 ## Funcionalidades
 
+### Acompanhamento de isenção de anuidade (implementado)
+
+- Cadastro de metas por cartão e emissor, com critério de gastos ou investimentos.
+- Definição do valor exigido, valor realizado, período de apuração e data limite opcional.
+- Progresso percentual, valor restante e indicação de meta atingida.
+- Atualização do valor realizado e persistência local entre sessões.
+- O app não consulta faturas ou saldos automaticamente; os valores são informados pelo usuário e devem seguir as regras do emissor.
+
+
 ### 1. Cartões de crédito
 
 **Catálogo**
