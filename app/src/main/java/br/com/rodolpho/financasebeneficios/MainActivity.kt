@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
@@ -83,7 +84,8 @@ private val destinations = listOf(
     Destination("Início", Icons.Default.Dashboard),
     Destination("Cartões", Icons.Default.CreditCard),
     Destination("Investimentos", Icons.Default.AccountBalance),
-    Destination("Benefícios", Icons.Default.CardGiftcard)
+    Destination("Benefícios", Icons.Default.CardGiftcard),
+    Destination("Isenção", Icons.Default.Flag)
 )
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -110,7 +112,8 @@ private fun FinanceBenefitsApp() {
                 0 -> DashboardScreen(padding)
                 1 -> CardsScreen(padding)
                 2 -> SimulatorScreen(padding)
-                else -> BenefitsScreen(padding)
+                3 -> BenefitsScreen(padding)
+                else -> FeeWaiverGoalTrackerScreen()
             }
         }
     }
