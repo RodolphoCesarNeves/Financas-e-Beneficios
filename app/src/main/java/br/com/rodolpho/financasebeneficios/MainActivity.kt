@@ -266,7 +266,7 @@ private fun CardsScreen(padding: PaddingValues) {
             val card = it
             CreditCardItem(card, onSaved = { revision++ }, onDelete = {
                 val id = listOf(card.name, card.issuer.orEmpty(), card.brand.orEmpty(), card.tier.orEmpty()).joinToString("|")
-                val customRoot = runCatching { JSONObject(prefs.getString("custom_cards", "{\\"cards\\":[]}") ?: "{\\"cards\\":[]}") }.getOrElse { JSONObject().put("cards", org.json.JSONArray()) }
+                val customRoot = runCatching { JSONObject(prefs.getString("custom_cards", null) ?: JSONObject().put("cards", org.json.JSONArray()).toString()) }.getOrElse { JSONObject().put("cards", org.json.JSONArray()) }
                 val customArray = customRoot.optJSONArray("cards") ?: org.json.JSONArray()
                 val isCustom = customCards.any { c -> listOf(c.name, c.issuer.orEmpty(), c.brand.orEmpty(), c.tier.orEmpty()).joinToString("|") == id }
                 if (isCustom) {
