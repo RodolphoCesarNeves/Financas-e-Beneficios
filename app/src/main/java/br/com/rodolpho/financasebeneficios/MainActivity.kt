@@ -216,8 +216,8 @@ private fun CreditCardItem(card: CreditCard) {
     val tier = card.tier.orEmpty().lowercase()
     val feeText = card.annualFee.orEmpty().lowercase()
     val feeColor = when {
+        !card.feeWaiver.isNullOrBlank() -> androidx.compose.ui.graphics.Color(0xFF8A5A00)
         feeText.contains("não") || feeText.contains("isenta") -> androidx.compose.ui.graphics.Color(0xFF1B5E20)
-        feeText.contains("isenção") || feeText.contains("condicional") -> androidx.compose.ui.graphics.Color(0xFF8A5A00)
         else -> androidx.compose.ui.graphics.Color(0xFFB3261E)
     }
     val tierColor = when {
@@ -330,10 +330,12 @@ private fun BenefitsScreen(padding: PaddingValues) {
     var query by remember { mutableStateOf("") }
     var selectedBrand by remember { mutableStateOf<String?>(null) }
     var selectedCategory by remember { mutableStateOf<String?>(null) }
+    var selectedTier by remember { mutableStateOf<String?>(null) }
     val brands = remember { BenefitCatalog.brands() }
     val categories = remember { BenefitCatalog.categories() }
-    val filtered = remember(query, selectedBrand, selectedCategory) {
-        BenefitCatalog.filter(query, selectedBrand, selectedCategory)
+    val tiers = remember { BenefitCatalog.tiers() }
+    val filtered = remember(query, selectedBrand, selectedCategory, selectedTier) {
+        BenefitCatalog.filter(query, selectedBrand, selectedCategory, selectedTier)
     }
 
     LazyColumn(
@@ -363,7 +365,16 @@ private fun BenefitsScreen(padding: PaddingValues) {
                 }
             }
         }
-        item { Text("Categoria", style = MaterialTheme.typography.labelLarge) }
+        item { Text("Categoria do cartão", style = MaterialTheme.typography.labelLarge) }
+        item {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = selectedTier == null, onClick = { selectedTier = null }, label = { Text("Todas") })
+                tiers.forEach { tier ->
+                    FilterChip(selected = selectedTier == tier, onClick = { selectedTier = if (selectedTier == tier) null else tier }, label = { Text(tier) })
+                }
+            }
+        }
+        item { Text("Categoria do benefício", style = MaterialTheme.typography.labelLarge) }
         item {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = selectedCategory == null, onClick = { selectedCategory = null }, label = { Text("Todas") })
