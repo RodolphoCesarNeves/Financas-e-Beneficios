@@ -14,7 +14,7 @@ data class CreditCard(
 )
 
 object CardCatalog {
-    fun filter(cards: List<CreditCard>, query: String = "", brand: String? = null, issuer: String? = null, tier: String? = null): List<CreditCard> {
+    fun filter(cards: List<CreditCard>, query: String = "", brand: String? = null, issuer: String? = null, tier: String? = null, feeStatus: String? = null): List<CreditCard> {
         val q = query.trim().lowercase()
         return cards.filter { card ->
             val matchesQuery = q.isEmpty() || listOfNotNull(card.name, card.issuer, card.brand, card.tier, card.feeCost)
@@ -22,7 +22,17 @@ object CardCatalog {
             val matchesBrand = brand.isNullOrBlank() || card.brand.equals(brand, ignoreCase = true)
             val matchesIssuer = issuer.isNullOrBlank() || card.issuer.equals(issuer, ignoreCase = true)
             val matchesTier = tier.isNullOrBlank() || card.tier.equals(tier, ignoreCase = true)
-            matchesQuery && matchesBrand && matchesIssuer && matchesTier
+            val fee = card.annualFee.orEmpty().lowercase()
+            val hasWaiver = !card.feeWaiver.isNullOrBlank()
+            val feeVerified = !card.sourceUrl.isNullOrBlank() && !card.checkedOn.isNullOrBlank()
+            val matchesFee = when (feeStatus) {
+                "Sem anuidade" -> feeVerified && (fee.contains("não") || fee.contains("isenta"))
+                "Com anuidade" -> feeVerified && fee.contains("sim") && !hasWaiver
+                "Com possibilidade de isenção" -> feeVerified && fee.contains("sim") && hasWaiver
+                "Não informado" -> !feeVerified || fee.isBlank() || fee.contains("não informado") || fee.contains("depende")
+                else -> true
+            }
+            matchesQuery && matchesBrand && matchesIssuer && matchesTier && matchesFee
         }.sortedWith(compareBy<CreditCard> { it.issuer.orEmpty().lowercase() }.thenBy { it.name.lowercase() })
     }
 
