@@ -10,7 +10,9 @@ data class CreditCard(
     val acquisition: String? = null,
     val feeWaiver: String? = null,
     val sourceUrl: String? = null,
-    val checkedOn: String? = null
+    val checkedOn: String? = null,
+    val benefitsSummary: String? = null,
+    val loungeVisits: String? = null
 )
 
 object CardCatalog {
