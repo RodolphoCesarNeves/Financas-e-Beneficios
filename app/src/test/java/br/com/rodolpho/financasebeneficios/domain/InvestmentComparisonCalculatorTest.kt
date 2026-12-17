@@ -36,6 +36,13 @@ class InvestmentComparisonCalculatorTest {
         assertEquals(result.best.result.netAmount, equivalentCdb.netAmount, 0.000001)
     }
 
+    @Test fun treasuryWinsWhenNetAmountsTieToTheCent() {
+        val result = InvestmentComparisonCalculator.calculate(
+            InvestmentComparisonInput(10000.0, 12, InvestmentIndexer.PREFIXADO, 0.0, 0.0, 0.0)
+        )
+        assertEquals(FixedIncomeType.TESOURO_DIRETO, result.best.type)
+    }
+
     @Test fun ipcaPlusRateIsCompounded() {
         val result = InvestmentComparisonCalculator.calculate(
             InvestmentComparisonInput(10000.0, 12, InvestmentIndexer.IPCA, 6.0, 13.0, 4.0)
