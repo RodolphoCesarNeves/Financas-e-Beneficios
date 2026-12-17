@@ -2,7 +2,7 @@ package br.com.rodolpho.financasebeneficios.domain
 
 import kotlin.math.pow
 
-enum class FixedIncomeType { CDB, LCI, LCA }
+enum class FixedIncomeType(val label: String) { CDB("CDB"), LCI("LCI"), LCA("LCA"), TESOURO_DIRETO("Tesouro Direto"), POUPANCA("Poupança") }
 
 data class FixedIncomeInput(
     val type: FixedIncomeType,
@@ -40,7 +40,8 @@ object FixedIncomeCalculator {
         val gross = input.principal * (1.0 + input.annualRatePercent / 100.0).pow(input.days / 365.0)
         val profit = (gross - input.principal).coerceAtLeast(0.0)
         val iofPercent = if (input.days < 30) iofPercentByDay[input.days - 1] else 0.0
-        val iof = if (input.type == FixedIncomeType.CDB) profit * iofPercent / 100.0 else 0.0
+        val taxable = input.type == FixedIncomeType.CDB || input.type == FixedIncomeType.TESOURO_DIRETO
+        val iof = if (taxable) profit * iofPercent / 100.0 else 0.0
         val taxableProfit = (profit - iof).coerceAtLeast(0.0)
         val irPercent = when {
             input.days <= 180 -> 22.5
@@ -48,7 +49,7 @@ object FixedIncomeCalculator {
             input.days <= 720 -> 17.5
             else -> 15.0
         }
-        val incomeTax = if (input.type == FixedIncomeType.CDB) taxableProfit * irPercent / 100.0 else 0.0
+        val incomeTax = if (taxable) taxableProfit * irPercent / 100.0 else 0.0
         val net = gross - iof - incomeTax
         return FixedIncomeResult(
             grossAmount = gross,
