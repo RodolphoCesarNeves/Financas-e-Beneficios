@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -176,11 +178,28 @@ private fun CardsScreen(padding: PaddingValues) {
     var selectedBrand by remember { mutableStateOf<String?>(null) }
     var selectedTier by remember { mutableStateOf<String?>(null) }
     var selectedIssuer by remember { mutableStateOf<String?>(null) }
-    val brands = remember(cards) { CardCatalog.brands(cards) }
-    val tiers = remember(cards) { CardCatalog.tiers(cards) }
-    val issuers = remember(cards) { CardCatalog.issuers(cards) }
-    val filtered = remember(cards, query, selectedBrand, selectedTier, selectedIssuer) {
-        CardCatalog.filter(cards, query = query, brand = selectedBrand, issuer = selectedIssuer, tier = selectedTier)
+    var selectedFeeStatus by remember { mutableStateOf<String?>(null) }
+    var overridesRevision by remember { mutableIntStateOf(0) }
+    val overridePrefs = remember(context) { context.getSharedPreferences("card_overrides", android.content.Context.MODE_PRIVATE) }
+    val displayedCards = remember(cards, overridesRevision) {
+        cards.map { card ->
+            val identity = listOf(card.name, card.issuer.orEmpty(), card.brand.orEmpty(), card.tier.orEmpty()).joinToString("|")
+            val saved = runCatching { JSONObject(overridePrefs.getString(identity, "{}") ?: "{}") }.getOrElse { JSONObject() }
+            card.copy(
+                annualFee = if (saved.has("annualFee")) saved.optString("annualFee") else card.annualFee,
+                feeCost = if (saved.has("feeCost")) saved.optString("feeCost") else card.feeCost,
+                acquisition = if (saved.has("acquisition")) saved.optString("acquisition") else card.acquisition,
+                feeWaiver = if (saved.has("feeWaiver")) saved.optString("feeWaiver") else card.feeWaiver,
+                sourceUrl = if (saved.has("sourceUrl")) saved.optString("sourceUrl") else card.sourceUrl,
+                checkedOn = if (saved.has("checkedOn")) saved.optString("checkedOn") else card.checkedOn
+            )
+        }
+    }
+    val brands = remember(displayedCards) { CardCatalog.brands(displayedCards) }
+    val tiers = remember(displayedCards) { CardCatalog.tiers(displayedCards) }
+    val issuers = remember(displayedCards) { CardCatalog.issuers(displayedCards) }
+    val filtered = remember(displayedCards, query, selectedBrand, selectedTier, selectedIssuer, selectedFeeStatus) {
+        CardCatalog.filter(displayedCards, query = query, brand = selectedBrand, issuer = selectedIssuer, tier = selectedTier, feeStatus = selectedFeeStatus)
     }
 
     Column(Modifier.fillMaxSize().padding(padding).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -206,6 +225,12 @@ private fun CardsScreen(padding: PaddingValues) {
             FilterChip(selected = selectedTier == null, onClick = { selectedTier = null }, label = { Text("Todas") })
             tiers.forEach { tier -> FilterChip(selected = selectedTier == tier, onClick = { selectedTier = if (selectedTier == tier) null else tier }, label = { Text(tier) }) }
         }
+        Text("Situação da anuidade", style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Sem anuidade", "Com anuidade", "Com possibilidade de isenção", "Não informado").forEach { status ->
+                FilterChip(selected = selectedFeeStatus == status, onClick = { selectedFeeStatus = if (selectedFeeStatus == status) null else status }, label = { Text(status) })
+            }
+        }
         Text("Banco ou emissor", style = MaterialTheme.typography.labelLarge)
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = selectedIssuer == null, onClick = { selectedIssuer = null }, label = { Text("Todos") })
@@ -218,7 +243,7 @@ private fun CardsScreen(padding: PaddingValues) {
             Text("Nenhum cartão encontrado. Altere a busca ou o filtro.")
         } else {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(filtered) { card -> CreditCardItem(card) }
+                items(filtered) { card -> CreditCardItem(card) { overridesRevision++ } }
             }
         }
         Text(
@@ -229,7 +254,7 @@ private fun CardsScreen(padding: PaddingValues) {
 }
 
 @Composable
-private fun CreditCardItem(card: CreditCard) {
+private fun CreditCardItem(card: CreditCard, onSaved: () -> Unit = {}) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val identity = listOf(card.name, card.issuer.orEmpty(), card.brand.orEmpty(), card.tier.orEmpty()).joinToString("|")
@@ -263,7 +288,7 @@ private fun CreditCardItem(card: CreditCard) {
             if (acquisition.isNotBlank()) Text("Como solicitar: $acquisition", style = MaterialTheme.typography.bodySmall, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
             if (feeWaiver.isNotBlank()) Text("Como obter isenção: $feeWaiver", style = MaterialTheme.typography.bodySmall, color = if (darkTier) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onSurface)
             TextButton(onClick = { showEdit = true }) { Text("Editar informações") }
-            TextButton(onClick = { uriHandler.openUri("https://www.google.com/search?q=" + android.net.Uri.encode("${card.name} ${card.issuer.orEmpty()} cartão anuidade oficial")) }) { Text("Pesquisar atualização") }
+            TextButton(onClick = { uriHandler.openUri(card.sourceUrl?.takeIf { it.startsWith("https://") } ?: ("https://www.google.com/search?q=" + android.net.Uri.encode("${card.name} ${card.issuer.orEmpty()} cartão anuidade oficial"))) }) { Text("Consultar fonte / pesquisar atualização") }
         }
     }
     if (showEdit) {
@@ -271,19 +296,24 @@ private fun CreditCardItem(card: CreditCard) {
         var editCost by remember { mutableStateOf(feeCost) }
         var editAcquisition by remember { mutableStateOf(acquisition) }
         var editWaiver by remember { mutableStateOf(feeWaiver) }
+        var editSource by remember { mutableStateOf(card.sourceUrl.orEmpty()) }
+        var editCheckedOn by remember { mutableStateOf(card.checkedOn.orEmpty()) }
         AlertDialog(
             onDismissRequest = { showEdit = false },
             title = { Text("Editar ${card.name}") },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            text = { Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(editFee, { editFee = it }, label = { Text("Situação da anuidade") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(editCost, { editCost = it }, label = { Text("Valor da anuidade") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(editAcquisition, { editAcquisition = it }, label = { Text("Como solicitar") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(editWaiver, { editWaiver = it }, label = { Text("Condições de isenção") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(editSource, { editSource = it }, label = { Text("Fonte / URL oficial") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(editCheckedOn, { editCheckedOn = it }, label = { Text("Data da verificação") }, modifier = Modifier.fillMaxWidth())
             } },
             confirmButton = { TextButton(onClick = {
                 annualFee = editFee; feeCost = editCost; acquisition = editAcquisition; feeWaiver = editWaiver
-                prefs.edit().putString(identity, JSONObject().put("annualFee", annualFee).put("feeCost", feeCost).put("acquisition", acquisition).put("feeWaiver", feeWaiver).toString()).apply()
+                prefs.edit().putString(identity, JSONObject().put("annualFee", annualFee).put("feeCost", feeCost).put("acquisition", acquisition).put("feeWaiver", feeWaiver).put("sourceUrl", editSource).put("checkedOn", editCheckedOn).toString()).apply()
                 showEdit = false
+                onSaved()
             }) { Text("Salvar") } },
             dismissButton = { TextButton(onClick = { showEdit = false }) { Text("Cancelar") } }
         )
